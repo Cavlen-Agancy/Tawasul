@@ -131,7 +131,7 @@ async function handleLogout() {
             size="sm"
             as="a"
             :href="siteConfig.booking.basePath"
-            class="rounded-full bg-primary px-4 text-xs font-semibold text-white shadow-magenta"
+            class="hidden min-[480px]:inline-flex rounded-full bg-primary px-4 text-xs font-semibold text-white shadow-magenta"
           >
             {{ t('nav.bookNow') }}
           </Button>
