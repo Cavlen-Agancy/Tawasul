@@ -30,7 +30,7 @@ const translations = {
     'nav.mobile': 'Mobile navigation',
     'nav.menu': 'Menu',
     'nav.homeAria': 'Tawasul Academy — Home',
-    'nav.dashboard': 'My space',
+    'nav.dashboard': 'Dashboard',
     'nav.dashboardFull': 'Dashboard',
     'nav.logout': 'Log out',
     'nav.logoutFull': 'Log out',

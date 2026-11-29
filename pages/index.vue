@@ -258,11 +258,11 @@ const courses: LocalizedCourse[] = [
         <div class="relative z-10 mx-auto flex w-full max-w-7xl flex-col items-center justify-center px-4 text-center sm:px-6 lg:px-8 my-auto">
           <!-- Main Headline -->
           <h1 class="desktop-hero-heading animate-hero-heading mt-2 text-4xl lg:text-5xl xl:text-[3.75rem] font-extrabold tracking-tight text-white leading-[1.15]">
-            <span>{{ t('home.heroA') }} </span>
-            <span class="relative inline-block text-[#e91e8c]">
+            <span>{{ t('home.heroA') }}</span>
+            <span class="relative mx-[0.22em] inline-block text-[#e91e8c]">
               {{ t('home.heroB') }}
             </span>
-            <span> {{ t('home.heroC') }}</span>
+            <span>{{ t('home.heroC') }}</span>
           </h1>
 
           <!-- Subtitle -->
@@ -414,8 +414,8 @@ const courses: LocalizedCourse[] = [
             <div class="relative z-10 px-4 pb-6 pt-28 text-center flex flex-col items-center">
               <!-- Main Heading with curvy underline under 'نفهم' -->
               <h1 class="animate-hero-heading text-3xl font-extrabold tracking-tight text-white leading-tight">
-                <span>{{ t('home.heroA') }} </span>
-                <span class="relative inline-block text-[#e91e8c]">
+                <span>{{ t('home.heroA') }}</span>
+                <span class="relative mx-[0.22em] inline-block text-[#e91e8c]">
                   {{ t('home.heroB') }}
                   <svg
                     class="absolute -bottom-1.5 left-0 w-full text-[#e91e8c]"
@@ -432,7 +432,7 @@ const courses: LocalizedCourse[] = [
                     />
                   </svg>
                 </span>
-                <span> {{ t('home.heroC') }}</span>
+                <span>{{ t('home.heroC') }}</span>
               </h1>
 
               <!-- Subtext paragraph (same copy as desktop hero) -->
