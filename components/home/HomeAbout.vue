@@ -1,20 +1,13 @@
 <script setup lang="ts">
 import { CheckCircle2, Stethoscope } from 'lucide-vue-next'
 
+const { t } = useLocale()
+
 const features = [
-  {
-    title: 'نخبة من الاستشارين والأطباء المعتمدين',
-    description: 'خبرات إكلينيكية وعلاجية متخصصة ومسجلة بأرقى الهيئات والبروتوكولات العلاجية العالمية.',
-  },
-  {
-    title: 'مرونة تامة في اختيار مكان وطريقة الجلسة',
-    description: 'حضور شخصي في عيادتنا برعاية تامة، أو بجلسات فيديو مشفرة عالية الخصوصية من أي مكان.',
-  },
-  {
-    title: 'سرية تامة ومحيط آمن وخالٍ من الأحكام',
-    description: 'نضمن الحفاظ المطلق على سرية بياناتك وتفاصيل جلساتك وفق أشد اللوائح المهنية صرامة.',
-  },
-]
+  { titleKey: 'about.feature1Title', descKey: 'about.feature1Desc' },
+  { titleKey: 'about.feature2Title', descKey: 'about.feature2Desc' },
+  { titleKey: 'about.feature3Title', descKey: 'about.feature3Desc' },
+] as const
 
 // Trigger scroll animations using IntersectionObserver
 const sectionRef = ref<HTMLElement | null>(null)
@@ -59,24 +52,24 @@ onMounted(() => {
         >
           <!-- Small pink label -->
           <p class="text-xs font-bold uppercase tracking-wider text-[#e91e8c]">
-            رؤيتنا ورسالتنا الإنسانية
+            {{ t('about.tag') }}
           </p>
 
           <!-- Large bold heading -->
           <h2 id="about-title" class="mt-2.5 text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-[#1a1a2e] dark:text-white leading-[1.25]">
-            لماذا تختار أكاديمية تواصل لمسارك العلاجي؟
+            {{ t('about.title') }}
           </h2>
 
           <!-- Paragraph text -->
           <p class="mt-4 text-xs sm:text-sm lg:text-base leading-relaxed text-[#444] dark:text-white/70">
-            في أكاديمية تواصل، نؤمن بأن الصحة النفسية ليست رفاهية، بل هي الركيزة الأساسية لحياة هادئة ومستقرة. نلتزم بأعلى معايير الدقة العلمية والميثاق الأخلاقي لنوفر لك مساحة استماع صادقة ومنهجية بالكامل، تضمن لك الأمان لاستكشاف ذاتك وتجاوز التحديات.
+            {{ t('about.body') }}
           </p>
 
           <!-- 3 Feature rows with pink checkmark icon -->
           <ul class="mt-7 flex flex-col gap-4 sm:gap-5" role="list">
             <li
               v-for="item in features"
-              :key="item.title"
+              :key="item.titleKey"
               class="flex items-start gap-3.5 group"
             >
               <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#e91e8c]/15 text-[#e91e8c]" aria-hidden="true">
@@ -84,10 +77,10 @@ onMounted(() => {
               </span>
               <div>
                 <h3 class="text-xs sm:text-sm font-bold text-[#1a1a2e] dark:text-white group-hover:text-[#e91e8c] transition-colors">
-                  {{ item.title }}
+                  {{ t(item.titleKey) }}
                 </h3>
                 <p class="mt-1 text-[11px] sm:text-xs leading-relaxed text-[#555] dark:text-muted-foreground">
-                  {{ item.description }}
+                  {{ t(item.descKey) }}
                 </p>
               </div>
             </li>
@@ -110,8 +103,8 @@ onMounted(() => {
 
             <!-- Trust Text -->
             <div class="text-xs sm:text-sm">
-              <span class="font-extrabold text-[#e91e8c]">50+ طبيب ومختص </span>
-              <span class="text-[#555] dark:text-muted-foreground">من أكفأ الاستشارين والمعالجين النفسيين في خدمتك</span>
+              <span class="font-extrabold text-[#e91e8c]">{{ t('about.trustBold') }}</span>
+              <span class="text-[#555] dark:text-muted-foreground">{{ t('about.trustText') }}</span>
             </div>
           </div>
         </div>
@@ -152,11 +145,11 @@ onMounted(() => {
                     <Stethoscope class="size-5" />
                   </span>
                   <h4 class="mt-2.5 text-xs font-bold text-white leading-snug">
-                    A calmer path to expert care
+                    {{ t('about.cardTitle') }}
                   </h4>
                 </div>
                 <p class="mt-1.5 text-[10px] leading-relaxed text-white/60">
-                  مساحة آمنة ومريحة للاستماع والعلاج النفسي المتخصص
+                  {{ t('about.cardSub') }}
                 </p>
               </div>
 
@@ -173,7 +166,7 @@ onMounted(() => {
                 <div class="mt-4 rounded-xl border border-[#e91e8c]/40 bg-[#e91e8c]/15 py-1.5 px-2.5 text-center shadow-sm">
                   <div class="flex items-center justify-center gap-1.5">
                     <span class="h-1.5 w-1.5 rounded-full bg-[#e91e8c] animate-pulse" aria-hidden="true" />
-                    <span class="text-[11px] font-bold text-[#e91e8c]">خصوصية 100%</span>
+                    <span class="text-[11px] font-bold text-[#e91e8c]">{{ t('about.privacyBadge') }}</span>
                   </div>
                 </div>
               </div>
@@ -184,11 +177,11 @@ onMounted(() => {
               <div class="flex items-center gap-2">
                 <span class="h-2 w-2 rounded-full bg-[#e91e8c] shadow-sm" aria-hidden="true" />
                 <h4 class="text-xs sm:text-sm font-bold text-[#e91e8c]">
-                  بيئة عيادية مجهزة
+                  {{ t('about.clinicTitle') }}
                 </h4>
               </div>
               <p class="mt-1.5 text-[11px] sm:text-xs leading-relaxed text-white/75">
-                فضاء هادئ مصمم للمساعدة على الاسترخاء والأمان النفسي طوال الجلسة
+                {{ t('about.clinicDesc') }}
               </p>
             </div>
           </div>

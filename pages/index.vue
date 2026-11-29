@@ -6,25 +6,21 @@ import type { PublicDoctor } from '~/modules/booking/composables/types'
 
 definePageMeta({ layout: 'default' })
 
+const { t, pick, dir: siteDir, locale: siteLocale } = useLocale()
+
 useHead({
-  title: 'أكاديمية تواصل — نتواصل نفهم نساند',
+  title: computed(() => t('meta.homeTitle')),
   meta: [
-    {
-      name: 'description',
-      content: 'أكاديمية تواصل — استشارات نفسية وتربوية وأسرية وتخاطب، أونلاين وحضوريًا بسرية تامة.',
-    },
-    { property: 'og:title', content: 'أكاديمية تواصل — نتواصل نفهم نساند' },
-    {
-      property: 'og:description',
-      content: 'مساحتك الآمنة للدعم النفسي والتربوي والأسري — احجز أونلاين أو حضوريًا.',
-    },
-    { property: 'og:locale', content: 'ar_EG' },
+    { name: 'description', content: computed(() => t('meta.homeDesc')) },
+    { property: 'og:title', content: computed(() => t('meta.homeTitle')) },
+    { property: 'og:description', content: computed(() => t('meta.homeOgDesc')) },
+    { property: 'og:locale', content: computed(() => (siteLocale.value === 'ar' ? 'ar_EG' : 'en_US')) },
   ],
   link: [
     // LCP image: preload only the hero (slideshow/course images load after)
     { rel: 'preload', as: 'image', href: '/img/hero.webp', type: 'image/webp' },
   ],
-  htmlAttrs: { dir: 'rtl', lang: 'ar' },
+  htmlAttrs: { dir: siteDir, lang: siteLocale },
 })
 
 // ==========================================
@@ -127,7 +123,7 @@ function triggerStatsAnimation() {
 function handleBooking(overrideMode?: 'online' | 'in-person') {
   formError.value = ''
   if (clientPhone.value && !/^[+\d][\d\s-]{6,}$/.test(clientPhone.value.trim())) {
-    formError.value = 'يرجى إدخال رقم هاتف صحيح.'
+    formError.value = t('home.phoneInvalid')
     return
   }
 
@@ -187,33 +183,53 @@ interface TrainingCourse {
   description: string
 }
 
-const courses: TrainingCourse[] = [
+interface LTextPair {
+  ar: string
+  en: string
+}
+
+interface LocalizedCourse extends Omit<TrainingCourse, 'badge' | 'title' | 'description'> {
+  badge: LTextPair
+  title: LTextPair
+  description: LTextPair
+}
+
+const courses: LocalizedCourse[] = [
   {
     id: 'course-1',
     image: '/img/1.webp',
-    badge: 'أطفال وآباء',
-    title: 'تهيئة الطفل لمراحل النمو',
-    description: 'برنامج تدريبي للآباء والأمهات لفهم احتياجات الطفل النفسية وتوجيه سلوكه بأساليب حديثة وفعّالة.',
+    badge: { ar: 'أطفال وآباء', en: 'Children & Parents' },
+    title: { ar: 'تهيئة الطفل لمراحل النمو', en: 'Preparing Children for Growth Stages' },
+    description: {
+      ar: 'برنامج تدريبي للآباء والأمهات لفهم احتياجات الطفل النفسية وتوجيه سلوكه بأساليب حديثة وفعّالة.',
+      en: 'A training program for parents to understand their child\'s psychological needs and guide behavior with modern, effective methods.',
+    },
   },
   {
     id: 'course-2',
     image: '/img/2.webp',
-    badge: 'أزواج ومقبلون',
-    title: 'بناء علاقة زوجية أقوى',
-    description: 'دورة إرشادية متخصصة للأزواج لتعزيز التواصل الفعّال وحل الخلافات وبناء أسرة قائمة على الاحترام والمودة.',
+    badge: { ar: 'أزواج ومقبلون', en: 'Couples & Engaged' },
+    title: { ar: 'بناء علاقة زوجية أقوى', en: 'Building a Stronger Marriage' },
+    description: {
+      ar: 'دورة إرشادية متخصصة للأزواج لتعزيز التواصل الفعّال وحل الخلافات وبناء أسرة قائمة على الاحترام والمودة.',
+      en: 'A specialized guidance course for couples to strengthen communication, resolve conflicts, and build a family based on respect and affection.',
+    },
   },
   {
     id: 'course-3',
     image: '/img/3.webp',
-    badge: 'جلسات فردية',
-    title: 'رحلتك نحو التوازن النفسي',
-    description: 'برنامج تدريبي فردي لإدارة التوتر والقلق وبناء المرونة الذاتية في مواجهة ضغوط الحياة اليومية.',
+    badge: { ar: 'جلسات فردية', en: 'Individual Sessions' },
+    title: { ar: 'رحلتك نحو التوازن النفسي', en: 'Your Journey to Psychological Balance' },
+    description: {
+      ar: 'برنامج تدريبي فردي لإدارة التوتر والقلق وبناء المرونة الذاتية في مواجهة ضغوط الحياة اليومية.',
+      en: 'An individual training program for managing stress and anxiety and building self-resilience against daily life pressures.',
+    },
   },
 ]
 </script>
 
 <template>
-  <div dir="rtl" lang="ar">
+  <div :dir="siteDir" :lang="siteLocale">
     <!-- Hero Section with Background Slideshow -->
     <section id="hero" aria-labelledby="hero-title" class="hero-section relative w-full overflow-hidden">
       <!-- 1. DESKTOP HERO LAYOUT (@media min-width: 769px) -->
@@ -242,16 +258,16 @@ const courses: TrainingCourse[] = [
         <div class="relative z-10 mx-auto flex w-full max-w-7xl flex-col items-center justify-center px-4 text-center sm:px-6 lg:px-8 my-auto">
           <!-- Main Headline -->
           <h1 class="desktop-hero-heading animate-hero-heading mt-2 text-4xl lg:text-5xl xl:text-[3.75rem] font-extrabold tracking-tight text-white leading-[1.15]">
-            <span>نتواصل </span>
+            <span>{{ t('home.heroA') }} </span>
             <span class="relative inline-block text-[#e91e8c]">
-              نفهم
+              {{ t('home.heroB') }}
             </span>
-            <span> نساند</span>
+            <span> {{ t('home.heroC') }}</span>
           </h1>
 
           <!-- Subtitle -->
           <p class="desktop-hero-subtext animate-hero-subtext mt-3 max-w-2xl text-xs sm:text-sm lg:text-base leading-relaxed text-white/80">
-            نساعدك على استعادة التوازن النفسي والأسري من خلال جلسات استشارية وعلاجية مبنية على أسس علمية رصينة، مع نخبة من الاستشاريين والأخصائيين المعتمدين.
+            {{ t('home.heroSubtitle') }}
           </p>
 
           <!-- Search / Quick Booking Pill Bar -->
@@ -259,13 +275,13 @@ const courses: TrainingCourse[] = [
             <form class="flex items-center justify-between gap-2" @submit.prevent="() => handleBooking()">
               <!-- Name Input -->
               <div class="flex-1 px-3">
-                <label for="d-name" class="sr-only">اسم العميل</label>
+                <label for="d-name" class="sr-only">{{ t('home.clientName') }}</label>
                 <input
                   id="d-name"
                   v-model="clientName"
                   type="text"
                   autocomplete="name"
-                  placeholder="اسم العميل"
+                  :placeholder="t('home.clientName')"
                   class="desktop-hero-input h-10 w-full rounded-full bg-transparent px-3 text-sm text-white placeholder:text-white/50 focus:outline-none"
                 >
               </div>
@@ -274,14 +290,14 @@ const courses: TrainingCourse[] = [
 
               <!-- Phone Input -->
               <div class="flex-1 px-3">
-                <label for="d-phone" class="sr-only">رقم الهاتف / واتساب</label>
+                <label for="d-phone" class="sr-only">{{ t('home.phone') }}</label>
                 <input
                   id="d-phone"
                   v-model="clientPhone"
                   type="tel"
                   dir="ltr"
                   autocomplete="tel"
-                  placeholder="رقم الهاتف / واتساب"
+                  :placeholder="t('home.phone')"
                   class="desktop-hero-input tnum h-10 w-full rounded-full bg-transparent px-3 text-right text-sm text-white placeholder:text-white/50 focus:outline-none"
                 >
               </div>
@@ -290,14 +306,14 @@ const courses: TrainingCourse[] = [
 
               <!-- Service Dropdown -->
               <div class="flex-1 px-3">
-                <label for="d-service" class="sr-only">نوع الاستشارة</label>
+                <label for="d-service" class="sr-only">{{ t('home.serviceType') }}</label>
                 <select
                   id="d-service"
                   v-model="selectedService"
                   class="desktop-hero-input h-10 w-full cursor-pointer rounded-full bg-transparent px-3 text-sm text-white focus:outline-none"
                 >
-                  <option value="" disabled selected class="bg-[#171720] text-white/50">نوع الاستشارة...</option>
-                  <option v-for="s in quickConsultServices" :key="s" :value="s" class="bg-[#171720] text-white">{{ s }}</option>
+                  <option value="" disabled selected class="bg-[#171720] text-white/50">{{ t('home.serviceTypePlaceholder') }}</option>
+                  <option v-for="s in quickConsultServices" :key="s.ar" :value="s.ar" class="bg-[#171720] text-white">{{ pick(s) }}</option>
                 </select>
               </div>
 
@@ -306,8 +322,8 @@ const courses: TrainingCourse[] = [
                 type="submit"
                 class="flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#e91e8c] px-6 text-sm font-bold text-white shadow-magenta transition-transform hover:bg-[#d8157e] active:scale-95 cursor-pointer"
               >
-                <span>احجز استشارتك</span>
-                <ArrowLeft class="size-4" aria-hidden="true" />
+                <span>{{ t('home.bookCta') }}</span>
+                <ArrowLeft class="size-4" :class="{ 'rotate-180': siteDir === 'ltr' }" aria-hidden="true" />
               </button>
             </form>
           </div>
@@ -324,7 +340,7 @@ const courses: TrainingCourse[] = [
               @click="navigateTo(siteConfig.auth.loginPath)"
             >
               <span class="size-2 rounded-full bg-white/40" />
-              <span>جلسة أونلاين مباشرة</span>
+              <span>{{ t('home.onlineSession') }}</span>
             </button>
 
             <button
@@ -334,7 +350,7 @@ const courses: TrainingCourse[] = [
               @click="selectedMode = 'in-person'"
             >
               <span class="size-2 rounded-full" :class="selectedMode === 'in-person' ? 'bg-white animate-pulse' : 'bg-white/40'" />
-              <span>حضور شخصي بمقر تواصل</span>
+              <span>{{ t('home.inPerson') }}</span>
             </button>
           </div>
 
@@ -346,23 +362,23 @@ const courses: TrainingCourse[] = [
             <dl class="grid grid-cols-4 gap-3 divide-x divide-x-reverse divide-white/10">
               <div class="stat-card-anim flex flex-col items-center text-center" :class="{ 'is-active': statsAnimated }" style="transition-delay: 0.1s;">
                 <dd class="tnum text-2xl lg:text-3xl font-extrabold tracking-tight text-white">+{{ statsAnimated ? count500 : 500 }}</dd>
-                <dt class="mt-1 text-xs lg:text-sm font-bold text-white">جلسة استشارية ناجحة</dt>
-                <p class="mt-0.5 text-[11px] text-white/60 leading-snug">خلال العام الحالي بنسبة رضا عالية</p>
+                <dt class="mt-1 text-xs lg:text-sm font-bold text-white">{{ t('home.stat1Title') }}</dt>
+                <p class="mt-0.5 text-[11px] text-white/60 leading-snug">{{ t('home.stat1Sub') }}</p>
               </div>
               <div class="stat-card-anim flex flex-col items-center text-center pe-3" :class="{ 'is-active': statsAnimated }" style="transition-delay: 0.2s;">
                 <dd class="tnum text-2xl lg:text-3xl font-extrabold tracking-tight text-white">+{{ statsAnimated ? count50 : 50 }}</dd>
-                <dt class="mt-1 text-xs lg:text-sm font-bold text-white">استشاري ومعالج معتمد</dt>
-                <p class="mt-0.5 text-[11px] text-white/60 leading-snug">أطباء وأخصائيون ذوو كفاءة وخبرة</p>
+                <dt class="mt-1 text-xs lg:text-sm font-bold text-white">{{ t('home.stat2Title') }}</dt>
+                <p class="mt-0.5 text-[11px] text-white/60 leading-snug">{{ t('home.stat2Sub') }}</p>
               </div>
               <div class="stat-card-anim flex flex-col items-center text-center pe-3" :class="{ 'is-active': statsAnimated }" style="transition-delay: 0.3s;">
                 <dd class="tnum text-2xl lg:text-3xl font-extrabold tracking-tight text-white">+{{ statsAnimated ? count8 : 8 }}</dd>
-                <dt class="mt-1 text-xs lg:text-sm font-bold text-white">سنوات من التميز والعطاء</dt>
-                <p class="mt-0.5 text-[11px] text-white/60 leading-snug">في تقديم الخدمات النفسية والأسرية</p>
+                <dt class="mt-1 text-xs lg:text-sm font-bold text-white">{{ t('home.stat3Title') }}</dt>
+                <p class="mt-0.5 text-[11px] text-white/60 leading-snug">{{ t('home.stat3Sub') }}</p>
               </div>
               <div class="stat-card-anim flex flex-col items-center text-center pe-3" :class="{ 'is-active': statsAnimated }" style="transition-delay: 0.4s;">
                 <dd class="tnum text-2xl lg:text-3xl font-extrabold tracking-tight text-white">{{ statsAnimated ? count100 : 100 }}%</dd>
-                <dt class="mt-1 text-xs lg:text-sm font-bold text-white">خصوصية وسرية تامة</dt>
-                <p class="mt-0.5 text-[11px] text-white/60 leading-snug">وفق ميثاق الشرف الأخلاقي والمهني</p>
+                <dt class="mt-1 text-xs lg:text-sm font-bold text-white">{{ t('home.stat4Title') }}</dt>
+                <p class="mt-0.5 text-[11px] text-white/60 leading-snug">{{ t('home.stat4Sub') }}</p>
               </div>
             </dl>
           </div>
@@ -398,9 +414,9 @@ const courses: TrainingCourse[] = [
             <div class="relative z-10 px-4 pb-6 pt-28 text-center flex flex-col items-center">
               <!-- Main Heading with curvy underline under 'نفهم' -->
               <h1 class="animate-hero-heading text-3xl font-extrabold tracking-tight text-white leading-tight">
-                <span>نتواصل </span>
+                <span>{{ t('home.heroA') }} </span>
                 <span class="relative inline-block text-[#e91e8c]">
-                  نفهم
+                  {{ t('home.heroB') }}
                   <svg
                     class="absolute -bottom-1.5 left-0 w-full text-[#e91e8c]"
                     viewBox="0 0 120 10"
@@ -416,12 +432,12 @@ const courses: TrainingCourse[] = [
                     />
                   </svg>
                 </span>
-                <span> نساند</span>
+                <span> {{ t('home.heroC') }}</span>
               </h1>
 
               <!-- Subtext paragraph (same copy as desktop hero) -->
               <p class="animate-hero-subtext mt-2.5 text-xs leading-relaxed text-white/80 max-w-sm mx-auto">
-                نساعدك على استعادة التوازن النفسي والأسري من خلال جلسات استشارية وعلاجية مبنية على أسس علمية رصينة، مع نخبة من الاستشاريين والأخصائيين المعتمدين.
+                {{ t('home.heroSubtitle') }}
               </p>
             </div>
           </div>
@@ -436,7 +452,7 @@ const courses: TrainingCourse[] = [
                   class="rounded-full py-2.5 px-3 text-xs font-bold transition-all duration-200 text-center truncate cursor-pointer text-white/70 hover:text-white"
                   @click="navigateTo(siteConfig.auth.loginPath)"
                 >
-                  جلسة أونلاين مباشرة
+                  {{ t('home.onlineSession') }}
                 </button>
                 <button
                   type="button"
@@ -444,21 +460,21 @@ const courses: TrainingCourse[] = [
                   :class="selectedMode === 'in-person' ? 'bg-[#e91e8c] text-white shadow-magenta' : 'text-white/70 hover:text-white'"
                   @click="selectedMode = 'in-person'"
                 >
-                  حضور شخصي بمقر تواصل
+                  {{ t('home.inPerson') }}
                 </button>
               </div>
 
               <!-- Input 1: Client Name matching Image 1 -->
               <div class="flex flex-col gap-1.5 text-right">
                 <label for="m-client-name" class="text-xs font-medium text-white/90">
-                  اسم العميل
+                  {{ t('home.clientName') }}
                 </label>
                 <input
                   id="m-client-name"
                   v-model="clientName"
                   type="text"
                   autocomplete="name"
-                  placeholder="ادخل اسمك بالكامل"
+                  :placeholder="t('home.namePlaceholder')"
                   class="h-11 w-full rounded-2xl border border-white/10 bg-[#101017] px-4 text-xs text-white placeholder:text-white/35 focus:border-[#e91e8c] focus:outline-none focus:ring-1 focus:ring-[#e91e8c]"
                 >
               </div>
@@ -466,7 +482,7 @@ const courses: TrainingCourse[] = [
               <!-- Input 2: Phone / WhatsApp -->
               <div class="flex flex-col gap-1.5 text-right">
                 <label for="m-client-phone" class="text-xs font-medium text-white/90">
-                  رقم الهاتف أو الواتساب
+                  {{ t('home.phone') }}
                 </label>
                 <input
                   id="m-client-phone"
@@ -482,15 +498,15 @@ const courses: TrainingCourse[] = [
               <!-- Dropdown 3: Service -->
               <div class="flex flex-col gap-1.5 text-right w-full">
                 <label for="m-native-select" class="text-xs font-medium text-white/90">
-                  نوع الاستشارة المطلوبة
+                  {{ t('home.serviceType') }}
                 </label>
                 <select
                   id="m-native-select"
                   v-model="selectedService"
                   class="native-mobile-select h-11 w-full rounded-2xl border border-white/10 bg-[#101017] px-4 text-xs text-white focus:border-[#e91e8c] focus:outline-none focus:ring-1 focus:ring-[#e91e8c]"
                 >
-                  <option value="">نوع الاستشارة المطلوبة...</option>
-                  <option v-for="s in quickConsultServices" :key="s" :value="s">{{ s }}</option>
+                  <option value="">{{ t('home.serviceTypePlaceholder') }}</option>
+                  <option v-for="s in quickConsultServices" :key="s.ar" :value="s.ar">{{ pick(s) }}</option>
                 </select>
               </div>
 
@@ -503,8 +519,8 @@ const courses: TrainingCourse[] = [
                 type="submit"
                 class="mt-1 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#e91e8c] px-6 text-sm font-bold text-white shadow-magenta transition-transform hover:bg-[#d8157e] active:scale-[0.98] cursor-pointer"
               >
-                <span>احجز استشارتك الآن</span>
-                <ArrowLeft class="size-4" aria-hidden="true" />
+                <span>{{ t('home.bookCtaNow') }}</span>
+                <ArrowLeft class="size-4" :class="{ 'rotate-180': siteDir === 'ltr' }" aria-hidden="true" />
               </button>
             </form>
           </div>
@@ -512,32 +528,32 @@ const courses: TrainingCourse[] = [
           <!-- 3. Stats Section below form: same 4 stats as desktop hero -->
           <div ref="mobileStatsRef" class="flex flex-col gap-2 pt-1">
             <div class="flex items-center justify-center px-1 text-xs">
-              <span class="font-bold text-[#e91e8c]">أرقام نفخر بها</span>
+              <span class="font-bold text-[#e91e8c]">{{ t('home.statsProud') }}</span>
             </div>
 
-            <div class="grid grid-cols-2 gap-2" role="region" aria-label="أرقام وإحصائيات">
+            <div class="grid grid-cols-2 gap-2" role="region" :aria-label="t('home.statsAria')">
               <div class="stat-card-anim flex flex-col items-center justify-center rounded-2xl border border-white/5 bg-[#171722] p-2.5 sm:p-3.5 text-center" :class="{ 'is-active': statsAnimated }" style="transition-delay: 0.1s;">
                 <span class="tnum text-xl sm:text-2xl font-extrabold text-[#e91e8c]">+{{ statsAnimated ? count500 : 500 }}</span>
-                <span class="mt-1 text-[11px] sm:text-xs font-bold text-white leading-tight">جلسة استشارية ناجحة</span>
-                <span class="mt-1 text-[9px] sm:text-[10px] leading-tight text-white/55">خلال العام الحالي بنسبة رضا عالية</span>
+                <span class="mt-1 text-[11px] sm:text-xs font-bold text-white leading-tight">{{ t('home.stat1Title') }}</span>
+                <span class="mt-1 text-[9px] sm:text-[10px] leading-tight text-white/55">{{ t('home.stat1Sub') }}</span>
               </div>
 
               <div class="stat-card-anim flex flex-col items-center justify-center rounded-2xl border border-white/5 bg-[#171722] p-2.5 sm:p-3.5 text-center" :class="{ 'is-active': statsAnimated }" style="transition-delay: 0.2s;">
                 <span class="tnum text-xl sm:text-2xl font-extrabold text-[#e91e8c]">+{{ statsAnimated ? count50 : 50 }}</span>
-                <span class="mt-1 text-[11px] sm:text-xs font-bold text-white leading-tight">استشاري ومعالج معتمد</span>
-                <span class="mt-1 text-[9px] sm:text-[10px] leading-tight text-white/55">أطباء وأخصائيون ذوو كفاءة وخبرة</span>
+                <span class="mt-1 text-[11px] sm:text-xs font-bold text-white leading-tight">{{ t('home.stat2Title') }}</span>
+                <span class="mt-1 text-[9px] sm:text-[10px] leading-tight text-white/55">{{ t('home.stat2Sub') }}</span>
               </div>
 
               <div class="stat-card-anim flex flex-col items-center justify-center rounded-2xl border border-white/5 bg-[#171722] p-2.5 sm:p-3.5 text-center" :class="{ 'is-active': statsAnimated }" style="transition-delay: 0.3s;">
                 <span class="tnum text-xl sm:text-2xl font-extrabold text-[#e91e8c]">+{{ statsAnimated ? count8 : 8 }}</span>
-                <span class="mt-1 text-[11px] sm:text-xs font-bold text-white leading-tight">سنوات من التميز والعطاء</span>
-                <span class="mt-1 text-[9px] sm:text-[10px] leading-tight text-white/55">في تقديم الخدمات النفسية والأسرية</span>
+                <span class="mt-1 text-[11px] sm:text-xs font-bold text-white leading-tight">{{ t('home.stat3Title') }}</span>
+                <span class="mt-1 text-[9px] sm:text-[10px] leading-tight text-white/55">{{ t('home.stat3Sub') }}</span>
               </div>
 
               <div class="stat-card-anim flex flex-col items-center justify-center rounded-2xl border border-white/5 bg-[#171722] p-2.5 sm:p-3.5 text-center" :class="{ 'is-active': statsAnimated }" style="transition-delay: 0.4s;">
                 <span class="tnum text-xl sm:text-2xl font-extrabold text-[#e91e8c]">{{ statsAnimated ? count100 : 100 }}%</span>
-                <span class="mt-1 text-[11px] sm:text-xs font-bold text-white leading-tight">خصوصية وسرية تامة</span>
-                <span class="mt-1 text-[9px] sm:text-[10px] leading-tight text-white/55">وفق ميثاق الشرف الأخلاقي والمهني</span>
+                <span class="mt-1 text-[11px] sm:text-xs font-bold text-white leading-tight">{{ t('home.stat4Title') }}</span>
+                <span class="mt-1 text-[9px] sm:text-[10px] leading-tight text-white/55">{{ t('home.stat4Sub') }}</span>
               </div>
             </div>
           </div>
@@ -554,10 +570,10 @@ const courses: TrainingCourse[] = [
         <!-- عنوان السكشن ووصفه في الوسط -->
         <div class="mx-auto max-w-2xl text-center">
           <h2 id="training-title" class="text-2xl font-extrabold sm:text-3xl md:text-4xl text-[#1a1a2e] dark:text-foreground">
-            برامجنا التدريبية المتخصصة
+            {{ t('home.trainingTitle') }}
           </h2>
           <p class="mt-3 text-sm sm:text-base leading-relaxed text-[#555555] dark:text-muted-foreground">
-            برامج مصممة بعناية لمساعدتك في كل مرحلة من مراحل حياتك
+            {{ t('home.trainingSubtitle') }}
           </p>
         </div>
 
@@ -572,7 +588,7 @@ const courses: TrainingCourse[] = [
             <div class="relative w-full h-[140px] sm:h-[200px] lg:h-[240px] overflow-hidden">
               <img
                 :src="course.image"
-                :alt="course.title"
+                :alt="pick(course.title)"
                 class="w-full h-full object-cover"
                 style="object-fit: cover; border-top-left-radius: 16px; border-top-right-radius: 16px;"
                 loading="lazy"
@@ -584,17 +600,17 @@ const courses: TrainingCourse[] = [
               <div class="flex flex-col gap-2 sm:gap-3">
                 <!-- باج صغير فوق العنوان: خلفية ماجنتا خفيفة مع نص ماجنتا -->
                 <span class="course-badge self-start inline-flex items-center rounded-full px-2 sm:px-3 py-1 text-[10px] sm:text-xs font-semibold">
-                  {{ course.badge }}
+                  {{ pick(course.badge) }}
                 </span>
 
                 <!-- عنوان الدورة: bold، كبير -->
                 <h3 class="text-sm sm:text-xl lg:text-2xl font-bold text-[#1a1a2e] dark:text-foreground leading-snug">
-                  {{ course.title }}
+                  {{ pick(course.title) }}
                 </h3>
 
                 <!-- وصف قصير: muted، 2-3 سطور -->
                 <p class="text-[11px] sm:text-sm leading-relaxed text-[#555555] dark:text-muted-foreground line-clamp-2 sm:line-clamp-3">
-                  {{ course.description }}
+                  {{ pick(course.description) }}
                 </p>
               </div>
 
@@ -608,7 +624,7 @@ const courses: TrainingCourse[] = [
                   :to="siteConfig.booking.basePath"
                   class="btn-filled-magenta inline-flex items-center justify-center rounded-full px-4 sm:px-5 py-2 sm:py-2.5 text-[11px] sm:text-sm font-bold text-white transition-all cursor-pointer"
                 >
-                  احجز الآن
+                  {{ t('home.bookNow') }}
                 </NuxtLink>
               </div>
             </div>
@@ -621,7 +637,7 @@ const courses: TrainingCourse[] = [
             href="#"
             class="explore-btn"
           >
-            استكشف جميع مساراتنا التدريبية ←
+            {{ t('home.exploreTraining') }}
           </a>
         </div>
       </div>
@@ -629,14 +645,14 @@ const courses: TrainingCourse[] = [
 
     <section v-if="publicDoctors.length > 0" class="mx-auto w-full max-w-6xl px-4 py-12">
       <div class="mb-6 text-center">
-        <h2 class="text-2xl font-bold text-foreground">اختر طبيبك</h2>
-        <p class="mt-2 text-sm text-muted-foreground">اختر المتخصص المناسب ثم اختر الموعد المناسب لك.</p>
+        <h2 class="text-2xl font-bold text-foreground">{{ t('home.doctorsTitle') }}</h2>
+        <p class="mt-2 text-sm text-muted-foreground">{{ t('home.doctorsSubtitle') }}</p>
         <NuxtLink
           to="/doctors"
           class="mt-3 inline-flex items-center gap-1 rounded-full border border-primary/40 px-4 py-2 text-xs font-semibold text-primary transition hover:bg-primary/10"
           data-testid="home-all-doctors-link"
         >
-          استكشف جميع الأطباء ←
+          {{ t('home.allDoctors') }}
         </NuxtLink>
       </div>
       <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -659,7 +675,7 @@ const courses: TrainingCourse[] = [
           <span class="min-w-0">
             <span class="block truncate text-sm font-semibold text-foreground">{{ doctor.name }}</span>
             <span class="block truncate text-xs text-muted-foreground">
-              {{ doctor.specializations?.[0] || 'أخصائي صحة نفسية' }}
+              {{ doctor.specializations?.[0] || t('home.doctorFallback') }}
             </span>
           </span>
         </NuxtLink>

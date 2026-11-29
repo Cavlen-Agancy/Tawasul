@@ -203,7 +203,7 @@ export default defineNuxtConfig({
         {
           // Set lang/dir before paint from the saved locale, else the device language
           // (mirrors useLocale's initLocale; only manual choices are saved).
-          innerHTML: `(function(){try{var l=localStorage.getItem('tawasul-locale');if(l!=='ar'&&l!=='en'){l=(navigator.language||'ar').toLowerCase().indexOf('ar')===0?'ar':'en';}var r=document.documentElement;r.setAttribute('lang',l);r.setAttribute('dir',l==='ar'?'rtl':'ltr');}catch(e){}})();`,
+          innerHTML: `(function(){try{var l=null;var m=document.cookie.match(/(?:^|;) ?tawasul-locale=(ar|en)(?:;|$)/);if(m){l=m[1];}if(!l){l=localStorage.getItem('tawasul-locale');}if(l!=='ar'&&l!=='en'){l=(navigator.language||'ar').toLowerCase().indexOf('ar')===0?'ar':'en';}var r=document.documentElement;r.setAttribute('lang',l);r.setAttribute('dir',l==='ar'?'rtl':'ltr');}catch(e){}})();`,
         },
       ],
       link: [

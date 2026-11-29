@@ -9,7 +9,8 @@ const route = useRoute()
 
 const { isLoggedIn, user, logout } = useAuth()
 const { email, phone, whatsappUrl } = useSiteSettings()
-const { dir: siteDir, locale: siteLocale } = useLocale()
+const { dir: siteDir, locale: siteLocale, t, pick } = useLocale()
+const brandName = computed(() => (siteLocale.value === 'ar' ? siteConfig.brand.nameAr : siteConfig.brand.nameEn))
 
 const isAuthPage = computed(() => {
   const p = route.path
@@ -28,13 +29,13 @@ useHead({
 const year = 2026
 
 const serviceFooterLinks = [
-  { label: 'الاستشارات النفسية', href: '#services' },
-  { label: 'الاستشارات الزوجية والأسرية', href: '#services' },
-  { label: 'الاستشارات التربوية', href: '#services' },
-  { label: 'التخاطب وعيوب النطق', href: '#services' },
-  { label: 'تنمية المهارات', href: '#services' },
-  { label: 'تعديل وتوجيه السلوك', href: '#services' },
-]
+  { labelKey: 'footer.service.psychological', href: '#services' },
+  { labelKey: 'footer.service.family', href: '#services' },
+  { labelKey: 'footer.service.educational', href: '#services' },
+  { labelKey: 'footer.service.speech', href: '#services' },
+  { labelKey: 'footer.service.skills', href: '#services' },
+  { labelKey: 'footer.service.behavior', href: '#services' },
+] as const
 
 async function handleLogout() {
   mobileMenuOpen.value = false
@@ -53,25 +54,25 @@ async function handleLogout() {
       href="#main-content"
       class="sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-4 focus:z-[100] focus:rounded-xl focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
     >
-      تخطَّ إلى المحتوى
+      {{ t('nav.skip') }}
     </a>
 
     <!-- Top Navigation Bar: Light mode white/95 with dark text; Dark mode dark with white text -->
     <header class="animate-navbar-slide-down sticky top-0 z-50 h-20 border-b border-black/[0.08] dark:border-white/[0.08] bg-white/95 dark:bg-[#111116]/95 backdrop-blur-xl transition-colors duration-200">
       <div class="mx-auto flex h-20 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <!-- Logo -->
-        <NuxtLink to="/" class="flex shrink-0 items-center gap-3" aria-label="أكاديمية تواصل — الرئيسية">
+        <NuxtLink to="/" class="flex shrink-0 items-center gap-3" :aria-label="t('nav.homeAria')">
           <img
             v-if="!showTextLogo"
             :src="siteConfig.brand.logoSrc"
-            :alt="siteConfig.brand.nameAr"
+            :alt="brandName"
             class="h-10 w-auto rounded-lg object-contain dark:brightness-110"
             loading="eager"
             @error="showTextLogo = true"
           >
           <div class="flex flex-col leading-none">
             <span class="text-base font-bold tracking-tight sm:text-lg text-[#1a1a2e] dark:text-white">
-              {{ siteConfig.brand.nameAr }}
+              {{ brandName }}
             </span>
             <span class="text-[10px] tracking-wider text-[#1a1a2e]/60 dark:text-white/60">
               TAWASUL ACADEMY
@@ -80,7 +81,7 @@ async function handleLogout() {
         </NuxtLink>
 
         <!-- Desktop Menu -->
-        <nav class="hidden items-center gap-1 xl:gap-2 lg:flex" aria-label="التنقل الرئيسي">
+        <nav class="hidden items-center gap-1 xl:gap-2 lg:flex" :aria-label="t('nav.main')">
           <NuxtLink
             v-for="link in homeNavItems"
             :key="link.href"
@@ -88,7 +89,7 @@ async function handleLogout() {
             class="rounded-full px-3.5 py-1.5 text-sm font-medium text-[#1a1a2e] dark:text-white/80 transition-colors duration-150 hover:text-primary"
             :class="link.href === '#hero' ? 'font-semibold text-primary dark:text-primary' : ''"
           >
-            {{ link.label }}
+            {{ pick(link.label) }}
           </NuxtLink>
         </nav>
 
@@ -104,10 +105,10 @@ async function handleLogout() {
               :href="user?.accountType === 'PATIENT' ? '/dashboard' : user?.accountType === 'DOCTOR' ? '/doctor' : '/admin'"
               class="rounded-full px-4"
             >
-              لوحتي
+              {{ t('nav.dashboard') }}
             </Button>
             <Button variant="ghost" size="sm" class="rounded-full px-3 text-xs" @click="handleLogout">
-              خروج
+              {{ t('nav.logout') }}
             </Button>
           </template>
           <template v-else>
@@ -117,7 +118,7 @@ async function handleLogout() {
               :href="siteConfig.booking.basePath"
               class="rounded-full bg-primary px-6 font-semibold text-white shadow-magenta transition-transform hover:bg-primary/90 active:scale-95"
             >
-              تسجيل الآن
+              {{ t('nav.bookNow') }}
             </Button>
           </template>
         </div>
@@ -132,13 +133,13 @@ async function handleLogout() {
             :href="siteConfig.booking.basePath"
             class="rounded-full bg-primary px-4 text-xs font-semibold text-white shadow-magenta"
           >
-            تسجيل الآن
+            {{ t('nav.bookNow') }}
           </Button>
           <button
             class="flex h-10 w-10 items-center justify-center rounded-2xl text-[#1a1a2e] dark:text-white transition-colors duration-150 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             type="button"
             :aria-expanded="mobileMenuOpen"
-            aria-label="القائمة"
+            :aria-label="t('nav.menu')"
             aria-controls="mobile-nav"
             @click="mobileMenuOpen = !mobileMenuOpen"
           >
@@ -159,7 +160,7 @@ async function handleLogout() {
           v-if="mobileMenuOpen"
           id="mobile-nav"
           class="flex flex-col border-t border-black/[0.08] dark:border-border/40 bg-white/95 dark:bg-background/95 px-5 py-5 backdrop-blur-xl lg:hidden"
-          aria-label="تنقل الجوال"
+          :aria-label="t('nav.mobile')"
         >
           <NuxtLink
             v-for="link in homeNavItems"
@@ -169,24 +170,24 @@ async function handleLogout() {
             :class="link.href === '#hero' ? 'font-bold text-primary' : ''"
             @click="mobileMenuOpen = false"
           >
-            {{ link.label }}
+            {{ pick(link.label) }}
           </NuxtLink>
           <div class="mt-4 flex flex-col gap-2.5 border-t border-black/[0.08] dark:border-border/40 pt-4">
             <template v-if="isLoggedIn">
               <Button variant="outline" as="a" href="/dashboard" class="w-full rounded-full" @click="mobileMenuOpen = false">
-                لوحة التحكم
+                {{ t('nav.dashboardFull') }}
               </Button>
               <Button variant="ghost" class="w-full rounded-full" @click="handleLogout">
-                تسجيل الخروج
+                {{ t('nav.logoutFull') }}
               </Button>
             </template>
             <template v-else>
               <Button variant="outline" as="a" :href="siteConfig.auth.loginPath" class="w-full rounded-full" @click="mobileMenuOpen = false">
-                تسجيل الدخول
+                {{ t('nav.login') }}
               </Button>
             </template>
             <Button as="a" :href="siteConfig.booking.basePath" class="w-full rounded-full bg-primary font-bold text-white shadow-magenta" @click="mobileMenuOpen = false">
-              تسجيل الآن
+              {{ t('nav.bookNow') }}
             </Button>
           </div>
         </nav>
@@ -210,27 +211,27 @@ async function handleLogout() {
               <img
                 v-if="!showTextLogo"
                 :src="siteConfig.brand.logoSrc"
-                :alt="siteConfig.brand.nameAr"
+                :alt="brandName"
                 class="h-9 w-auto rounded-lg object-contain brightness-110"
                 loading="lazy"
                 @error="showTextLogo = true"
               >
               <div class="flex flex-col leading-none">
-                <span class="text-lg font-bold tracking-tight text-white">{{ siteConfig.brand.nameAr }}</span>
+                <span class="text-lg font-bold tracking-tight text-white">{{ brandName }}</span>
                 <span class="text-[10px] tracking-wider text-white/50">TAWASUL ACADEMY</span>
               </div>
             </div>
 
             <p class="mt-3 text-xs font-bold text-[#e91e8c]">
-              نتواصل... نفهم... نساند
+              {{ t('footer.tagline') }}
             </p>
 
             <p class="mt-3 text-xs leading-relaxed text-white/65 max-w-sm">
-              أكاديمية تواصل منصة رائدة متخصصة في تقديم الاستشارات النفسية والتربوية والأسرية وخدمات التخاطب وفق أعلى معايير الجودة والسرية التامة.
+              {{ t('footer.about') }}
             </p>
 
             <!-- Social Media Icons -->
-            <div class="mt-5 flex items-center gap-2.5" aria-label="وسائل التواصل الاجتماعي">
+            <div class="mt-5 flex items-center gap-2.5" :aria-label="t('footer.social')">
               <a
                 href="https://facebook.com"
                 target="_blank"
@@ -283,14 +284,14 @@ async function handleLogout() {
 
           <!-- Column 2: روابط سريعة (2 cols) -->
           <div class="flex flex-col items-start text-start col-span-2">
-            <h3 class="text-sm font-bold text-white tracking-wide">روابط سريعة</h3>
+            <h3 class="text-sm font-bold text-white tracking-wide">{{ t('footer.quickLinks') }}</h3>
             <ul class="mt-4 flex flex-col gap-2.5">
               <li v-for="link in homeNavItems" :key="link.href">
                 <NuxtLink
                   :to="`/${link.href}`"
                   class="text-xs sm:text-sm text-white/65 transition-colors duration-200 hover:text-[#e91e8c]"
                 >
-                  {{ link.label }}
+                  {{ pick(link.label) }}
                 </NuxtLink>
               </li>
             </ul>
@@ -298,14 +299,14 @@ async function handleLogout() {
 
           <!-- Column 3: خدماتنا (3 cols) -->
           <div class="flex flex-col items-start text-start col-span-3">
-            <h3 class="text-sm font-bold text-white tracking-wide">خدماتنا</h3>
+            <h3 class="text-sm font-bold text-white tracking-wide">{{ t('footer.services') }}</h3>
             <ul class="mt-4 flex flex-col gap-2.5">
-              <li v-for="item in serviceFooterLinks" :key="item.label">
+              <li v-for="item in serviceFooterLinks" :key="item.labelKey">
                 <a
                   :href="item.href"
                   class="text-xs sm:text-sm text-white/65 transition-colors duration-200 hover:text-[#e91e8c]"
                 >
-                  {{ item.label }}
+                  {{ t(item.labelKey) }}
                 </a>
               </li>
             </ul>
@@ -313,11 +314,11 @@ async function handleLogout() {
 
           <!-- Column 4: تواصل معنا (3 cols) -->
           <div class="flex flex-col items-start text-start col-span-3">
-            <h3 class="text-sm font-bold text-white tracking-wide">تواصل معنا</h3>
+            <h3 class="text-sm font-bold text-white tracking-wide">{{ t('footer.contactUs') }}</h3>
             <ul class="mt-4 flex flex-col gap-3 text-xs sm:text-sm text-white/65">
               <li class="flex items-start gap-2.5">
                 <MapPin class="size-4 shrink-0 text-[#e91e8c] mt-0.5" aria-hidden="true" />
-                <span>جمهورية مصر العربية — القاهرة</span>
+                <span>{{ t('footer.address') }}</span>
               </li>
 
               <li class="flex items-center gap-2.5">
@@ -336,7 +337,7 @@ async function handleLogout() {
 
               <li class="flex items-start gap-2.5">
                 <Clock class="size-4 shrink-0 text-[#e91e8c] mt-0.5" aria-hidden="true" />
-                <span>السبت - الخميس (١٠ ص حتى ١٠ م)</span>
+                <span>{{ t('footer.hours') }}</span>
               </li>
             </ul>
           </div>
@@ -344,11 +345,11 @@ async function handleLogout() {
 
         <!-- Bottom Bar Desktop -->
         <div class="mt-12 flex items-center justify-between border-t border-white/[0.08] pt-6 text-xs text-white/50">
-          <p>© {{ year }} أكاديمية تواصل (Tawasul Academy) — جميع الحقوق محفوظة.</p>
+          <p>© {{ year }} {{ t('footer.rights') }}</p>
           <div class="flex items-center gap-4 text-white/60">
-            <a href="#about" class="transition-colors hover:text-[#e91e8c]">سياسة الخصوصية والسرية</a>
+            <a href="#about" class="transition-colors hover:text-[#e91e8c]">{{ t('footer.privacy') }}</a>
             <span aria-hidden="true" class="text-white/30">·</span>
-            <a href="#about" class="transition-colors hover:text-[#e91e8c]">ميثاق الشرف الأخلاقي</a>
+            <a href="#about" class="transition-colors hover:text-[#e91e8c]">{{ t('footer.ethics') }}</a>
           </div>
         </div>
       </div>
@@ -363,25 +364,25 @@ async function handleLogout() {
             <img
               v-if="!showTextLogo"
               :src="siteConfig.brand.logoSrc"
-              :alt="siteConfig.brand.nameAr"
+              :alt="brandName"
               class="h-10 w-auto rounded-lg object-contain brightness-110"
               loading="lazy"
               @error="showTextLogo = true"
             >
             <div class="flex flex-col leading-none text-start">
-              <span class="text-lg font-extrabold text-white tracking-tight">{{ siteConfig.brand.nameAr }}</span>
+              <span class="text-lg font-extrabold text-white tracking-tight">{{ brandName }}</span>
               <span class="text-[10px] text-white/50 tracking-wider">TAWASUL ACADEMY</span>
             </div>
           </div>
 
           <!-- Tagline in pink, centered -->
           <p class="mt-2.5 text-xs font-bold text-[#e91e8c]">
-            نتواصل... نفهم... نساند
+            {{ t('footer.tagline') }}
           </p>
 
           <!-- Description text: max 2 lines, centered, color: rgba(255,255,255,0.6), font-size: 0.8rem -->
           <p class="mt-2 text-[0.8rem] leading-relaxed text-white/60 max-w-xs line-clamp-2">
-            منصة رائدة متخصصة في تقديم الاستشارات النفسية والتربوية والأسرية وخدمات التخاطب بأعلى معايير الجودة والسرية.
+            {{ t('footer.aboutMobile') }}
           </p>
 
           <!-- Social icons: evenly spaced, each icon in a subtle dark circle (40x40px), hover: pink background -->
@@ -438,7 +439,7 @@ async function handleLogout() {
           <!-- Right Column: روابط سريعة -->
           <div>
             <h4 class="text-[0.95rem] font-bold text-white mb-3 tracking-[0.05em] pe-2 border-r-[3px] border-[#e91e8c]">
-              روابط سريعة
+              {{ t('footer.quickLinks') }}
             </h4>
             <ul class="flex flex-col">
               <li v-for="link in homeNavItems" :key="link.href" class="min-h-[44px] flex items-center">
@@ -446,7 +447,7 @@ async function handleLogout() {
                   :to="`/${link.href}`"
                   class="text-[0.82rem] text-white/60 hover:text-[#e91e8c] transition-colors leading-[2.2] py-1"
                 >
-                  {{ link.label }}
+                  {{ pick(link.label) }}
                 </NuxtLink>
               </li>
             </ul>
@@ -455,15 +456,15 @@ async function handleLogout() {
           <!-- Left Column: خدماتنا -->
           <div>
             <h4 class="text-[0.95rem] font-bold text-white mb-3 tracking-[0.05em] pe-2 border-r-[3px] border-[#e91e8c]">
-              خدماتنا
+              {{ t('footer.services') }}
             </h4>
             <ul class="flex flex-col">
-              <li v-for="item in serviceFooterLinks" :key="item.label" class="min-h-[44px] flex items-center">
+              <li v-for="item in serviceFooterLinks" :key="item.labelKey" class="min-h-[44px] flex items-center">
                 <a
                   :href="item.href"
                   class="text-[0.82rem] text-white/60 hover:text-[#e91e8c] transition-colors leading-[2.2] py-1"
                 >
-                  {{ item.label }}
+                  {{ t(item.labelKey) }}
                 </a>
               </li>
             </ul>
@@ -473,12 +474,12 @@ async function handleLogout() {
         <!-- 3. Contact Section (Right-aligned rows with icons) -->
         <div class="py-6 border-b border-white/[0.08] text-start">
           <h4 class="text-[0.95rem] font-bold text-white mb-4 tracking-[0.05em] pe-2 border-r-[3px] border-[#e91e8c]">
-            تواصل معنا
+            {{ t('footer.contactUs') }}
           </h4>
           <ul class="flex flex-col gap-3 text-[0.82rem]">
             <li class="min-h-[44px] flex items-center text-white/75">
               <MapPin class="size-4 shrink-0 text-[#e91e8c] ms-2.5" />
-              <span>جمهورية مصر العربية — القاهرة</span>
+              <span>{{ t('footer.address') }}</span>
             </li>
             <li class="min-h-[44px] flex items-center">
               <Phone class="size-4 shrink-0 text-[#e91e8c] ms-2.5" />
@@ -494,7 +495,7 @@ async function handleLogout() {
             </li>
             <li class="min-h-[44px] flex items-center text-white/75">
               <Clock class="size-4 shrink-0 text-[#e91e8c] ms-2.5" />
-              <span>السبت - الخميس (١٠ ص حتى ١٠ م)</span>
+              <span>{{ t('footer.hours') }}</span>
             </li>
           </ul>
         </div>
@@ -502,15 +503,15 @@ async function handleLogout() {
         <!-- 4. Bottom Bar -->
         <div class="pt-5 flex flex-col items-center gap-2.5 text-center">
           <p class="text-[0.72rem] text-white/40">
-            © {{ year }} أكاديمية تواصل (Tawasul Academy) — جميع الحقوق محفوظة.
+            © {{ year }} {{ t('footer.rights') }}
           </p>
           <div class="flex items-center justify-center gap-4 min-h-[44px]">
             <a href="#about" class="text-[0.75rem] text-white/60 hover:text-[#e91e8c] transition-colors py-2 px-1">
-              سياسة الخصوصية والسرية
+              {{ t('footer.privacy') }}
             </a>
             <span class="text-white/30" aria-hidden="true">·</span>
             <a href="#about" class="text-[0.75rem] text-white/60 hover:text-[#e91e8c] transition-colors py-2 px-1">
-              ميثاق الشرف الأخلاقي
+              {{ t('footer.ethics') }}
             </a>
           </div>
         </div>

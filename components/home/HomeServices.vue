@@ -5,6 +5,8 @@ import {
 import { homeServices, corporateServices, institutionalSolutions } from '~/lib/home-content'
 import { siteConfig } from '~/lib/site'
 
+const { t, pick, dir: siteDir } = useLocale()
+
 const activeTab = ref<'individual' | 'corporate'>('individual')
 
 const iconMap: Record<string, unknown> = {
@@ -20,33 +22,33 @@ const iconMap: Record<string, unknown> = {
 // Mobile specific 6 cards list matching the user prompt
 const mobileServices = [
   {
-    title: 'الاستشارات التربوية',
-    description: 'إرساء تربية قيمة لتحديات الطفولة وبناء المراهقة',
+    title: { ar: 'الاستشارات التربوية', en: 'Educational Counseling' },
+    description: { ar: 'إرساء تربية قيمة لتحديات الطفولة وبناء المراهقة', en: 'Value-based parenting for childhood challenges and adolescence' },
     icon: GraduationCap,
   },
   {
-    title: 'الاستشارات النفسية',
-    description: 'دعم متخصص للاكتئاب، القلق، وتوابع الفقد والصدمات',
+    title: { ar: 'الاستشارات النفسية', en: 'Psychological Counseling' },
+    description: { ar: 'دعم متخصص للاكتئاب، القلق، وتوابع الفقد والصدمات', en: 'Specialized support for depression, anxiety, grief and trauma' },
     icon: Heart,
   },
   {
-    title: 'التخاطب وعيوب النطق والكلام',
-    description: 'علاج أمناء النطاق، وتأخر الكلام لجميع الأعمار',
+    title: { ar: 'التخاطب وعيوب النطق والكلام', en: 'Speech & Language Therapy' },
+    description: { ar: 'علاج أمناء النطاق، وتأخر الكلام لجميع الأعمار', en: 'Treatment of speech impediments and speech delay for all ages' },
     icon: MessageSquare,
   },
   {
-    title: 'الاستشارات الزوجية والأسرية',
-    description: 'إعادة جسور التفاهم وحل الخلافات الأسرية العالقة',
+    title: { ar: 'الاستشارات الزوجية والأسرية', en: 'Marriage & Family Counseling' },
+    description: { ar: 'إعادة جسور التفاهم وحل الخلافات الأسرية العالقة', en: 'Rebuilding understanding and resolving lingering family conflicts' },
     icon: HeartHandshake,
   },
   {
-    title: 'تنمية المهارات والقدرات',
-    description: 'تمارين تحفيز بصري وإدراكي لتقوية التركيز والذاكرة',
+    title: { ar: 'تنمية المهارات والقدرات', en: 'Skills & Abilities Development' },
+    description: { ar: 'تمارين تحفيز بصري وإدراكي لتقوية التركيز والذاكرة', en: 'Visual and cognitive exercises to strengthen focus and memory' },
     icon: Sparkles,
   },
   {
-    title: 'تعديل وتوجيه السلوك',
-    description: 'خطط علاجية لفرط الحركة وتشتت الانتباه والعصبية',
+    title: { ar: 'تعديل وتوجيه السلوك', en: 'Behavior Modification' },
+    description: { ar: 'خطط علاجية لفرط الحركة وتشتت الانتباه والعصبية', en: 'Therapy plans for hyperactivity, attention deficit and irritability' },
     icon: Compass,
   },
 ]
@@ -86,12 +88,12 @@ onMounted(() => {
     <div class="services-desktop-view mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8 bg-[#f8f8fc] dark:bg-transparent transition-colors duration-200">
       <!-- Header -->
       <div class="mx-auto max-w-2xl text-center">
-        <p class="text-xs font-bold uppercase tracking-wider text-primary">الرعاية المتخصصة</p>
+        <p class="text-xs font-bold uppercase tracking-wider text-primary">{{ t('services.tag') }}</p>
         <h2 id="services-title" class="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl md:text-5xl text-[#1a1a2e] dark:text-foreground">
-          خدماتنا الاستشارية والعلاجية
+          {{ t('services.title') }}
         </h2>
         <p class="mt-4 text-sm leading-relaxed text-[#555555] dark:text-muted-foreground sm:text-base">
-          حلول مرئية متكاملة ومدروسة يقدمها نخبة من الأطباء والخبراء المعتمدين لمساعدتك في مختلف جوانب حياتك.
+          {{ t('services.subtitle') }}
         </p>
 
         <!-- Category Filter Pills -->
@@ -102,7 +104,7 @@ onMounted(() => {
             :class="activeTab === 'individual' ? 'bg-primary text-white shadow-magenta' : 'text-[#555] dark:text-muted-foreground hover:text-[#1a1a2e] dark:hover:text-foreground'"
             @click="activeTab = 'individual'"
           >
-            استشارات الأفراد والأسرة
+            {{ t('services.tabIndividual') }}
           </button>
           <button
             type="button"
@@ -110,7 +112,7 @@ onMounted(() => {
             :class="activeTab === 'corporate' ? 'bg-primary text-white shadow-magenta' : 'text-[#555] dark:text-muted-foreground hover:text-[#1a1a2e] dark:hover:text-foreground'"
             @click="activeTab = 'corporate'"
           >
-            حلول المؤسسات وبيئات العمل
+            {{ t('services.tabCorporate') }}
           </button>
         </div>
       </div>
@@ -131,7 +133,7 @@ onMounted(() => {
           <!-- Top bar: Category Badge + Icon (with pulse on hover) -->
           <div class="flex items-center justify-between">
             <span class="rounded-full border border-black/[0.06] dark:border-border/70 bg-black/5 dark:bg-muted/60 px-3 py-1 text-[11px] font-semibold text-[#555] dark:text-muted-foreground">
-              {{ service.category }}
+              {{ pick(service.category) }}
             </span>
             <span class="service-icon-badge flex h-10 w-10 items-center justify-center rounded-2xl border border-primary/25 bg-primary/10 text-primary transition-colors duration-200 group-hover:bg-primary group-hover:text-white" aria-hidden="true">
               <Component :is="iconMap[service.icon]" class="size-5" />
@@ -141,10 +143,10 @@ onMounted(() => {
           <!-- Body -->
           <div class="mt-5 flex-1">
             <h3 class="text-lg font-bold text-[#1a1a2e] dark:text-foreground transition-colors group-hover:text-primary">
-              {{ service.title }}
+              {{ pick(service.title) }}
             </h3>
             <p class="mt-2.5 text-xs leading-6 text-[#555555] dark:text-muted-foreground">
-              {{ service.description }}
+              {{ pick(service.description) }}
             </p>
           </div>
 
@@ -157,7 +159,7 @@ onMounted(() => {
               :href="siteConfig.booking.inPersonPath"
               class="rounded-full border-black/[0.12] dark:border-border/80 text-xs font-semibold text-[#1a1a2e] dark:text-foreground hover:border-primary hover:text-primary"
             >
-              احجز حضوري
+              {{ t('services.bookInPerson') }}
             </Button>
             <Button
               size="sm"
@@ -165,7 +167,7 @@ onMounted(() => {
               :href="siteConfig.booking.onlinePath"
               class="rounded-full border border-primary/40 bg-primary/15 text-xs font-semibold text-primary hover:bg-primary hover:text-white"
             >
-              احجز أونلاين
+              {{ t('services.bookOnline') }}
             </Button>
           </div>
         </div>
@@ -186,7 +188,7 @@ onMounted(() => {
           <!-- Top bar: Category Badge + Icon (with pulse on hover) -->
           <div class="flex items-center justify-between">
             <span class="rounded-full border border-black/[0.06] dark:border-border/70 bg-black/5 dark:bg-muted/60 px-3 py-1 text-[11px] font-semibold text-[#555] dark:text-muted-foreground">
-              {{ service.category }}
+              {{ pick(service.category) }}
             </span>
             <span class="service-icon-badge flex h-10 w-10 items-center justify-center rounded-2xl border border-primary/25 bg-primary/10 text-primary transition-colors duration-200 group-hover:bg-primary group-hover:text-white" aria-hidden="true">
               <Component :is="iconMap[service.icon]" class="size-5" />
@@ -196,10 +198,10 @@ onMounted(() => {
           <!-- Body -->
           <div class="mt-5 flex-1">
             <h3 class="text-lg font-bold text-[#1a1a2e] dark:text-foreground transition-colors group-hover:text-primary">
-              {{ service.title }}
+              {{ pick(service.title) }}
             </h3>
             <p class="mt-2.5 text-xs leading-6 text-[#555555] dark:text-muted-foreground">
-              {{ service.description }}
+              {{ pick(service.description) }}
             </p>
           </div>
 
@@ -211,7 +213,7 @@ onMounted(() => {
               href="#contact"
               class="w-full rounded-full border border-primary/40 bg-primary/15 text-xs font-semibold text-primary hover:bg-primary hover:text-white"
             >
-              للحجز والاستعلام
+              {{ t('services.inquiry') }}
             </Button>
           </div>
         </div>
@@ -221,12 +223,12 @@ onMounted(() => {
       <div class="mt-10 overflow-hidden rounded-3xl border border-black/[0.08] dark:border-border/70 bg-white dark:bg-card/60 p-6 sm:p-8 backdrop-blur-md shadow-[0_2px_12px_rgba(0,0,0,0.06)] dark:shadow-none">
         <div class="flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-center">
           <div class="flex-1">
-            <p class="text-xs font-bold text-primary">{{ institutionalSolutions.tag }}</p>
+            <p class="text-xs font-bold text-primary">{{ pick(institutionalSolutions.tag) }}</p>
             <h3 class="mt-1 text-lg font-bold sm:text-xl text-[#1a1a2e] dark:text-foreground">
-              {{ institutionalSolutions.title }}
+              {{ pick(institutionalSolutions.title) }}
             </h3>
             <p class="mt-2 max-w-2xl text-xs sm:text-sm leading-6 text-[#555555] dark:text-muted-foreground">
-              {{ institutionalSolutions.description }}
+              {{ pick(institutionalSolutions.description) }}
             </p>
           </div>
           <Button
@@ -235,8 +237,8 @@ onMounted(() => {
             href="#contact"
             class="rounded-full border-black/[0.12] dark:border-border/80 px-6 text-xs font-semibold text-[#1a1a2e] dark:text-foreground hover:border-primary hover:text-primary shrink-0"
           >
-            <span>{{ institutionalSolutions.cta }}</span>
-            <ArrowLeft class="size-4" aria-hidden="true" />
+            <span>{{ pick(institutionalSolutions.cta) }}</span>
+            <ArrowLeft class="size-4" :class="{ 'rotate-180': siteDir === 'ltr' }" aria-hidden="true" />
           </Button>
         </div>
       </div>
@@ -251,13 +253,13 @@ onMounted(() => {
         <!-- Section Header -->
         <div class="text-center">
           <p class="text-xs font-bold text-[#e91e8c]">
-            تخصصاتنا الإكلينيكية
+            {{ t('services.mobileTag') }}
           </p>
           <h2 class="mt-2 text-2xl font-extrabold text-[#1a1a2e] dark:text-white tracking-tight">
-            خدماتنا الاستشارية والعلاجية
+            {{ t('services.title') }}
           </h2>
           <p class="mt-2 text-xs leading-relaxed text-[#555555] dark:text-white/70 max-w-xs mx-auto">
-            مسارات متكاملة مصممة لتلائم احتياجك بأعلى معايير الرعاية
+            {{ t('services.mobileSubtitle') }}
           </p>
         </div>
 
@@ -265,7 +267,7 @@ onMounted(() => {
         <div ref="mobileGridRef" class="grid grid-cols-2 gap-2.5">
           <NuxtLink
             v-for="(card, index) in mobileServices"
-            :key="card.title"
+            :key="card.title.ar"
             :to="siteConfig.booking.basePath"
             class="service-card-anim group relative flex flex-col justify-between rounded-2xl border border-black/[0.08] dark:border-white/10 bg-white dark:bg-[#1a1a28] p-3.5 shadow-[0_2px_12px_rgba(0,0,0,0.06)] dark:shadow-sm transition-all duration-200 active:scale-[0.98] hover:border-[#e91e8c]/50"
             :class="{ 'is-visible': isServicesVisible }"
@@ -284,10 +286,10 @@ onMounted(() => {
             <!-- Body: Title + Gray Description -->
             <div class="mt-3 flex-1 flex flex-col">
               <h3 class="text-xs font-bold text-[#1a1a2e] dark:text-white leading-snug group-hover:text-[#e91e8c] transition-colors">
-                {{ card.title }}
+                {{ pick(card.title) }}
               </h3>
               <p class="mt-1 text-[10px] leading-relaxed text-[#555555] dark:text-white/60">
-                {{ card.description }}
+                {{ pick(card.description) }}
               </p>
             </div>
           </NuxtLink>
@@ -298,14 +300,14 @@ onMounted(() => {
           :to="siteConfig.booking.basePath"
           class="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#e91e8c] px-6 text-sm font-bold text-white shadow-magenta transition-transform hover:bg-[#d8157e] active:scale-[0.98]"
         >
-          <span>احجز استشارتك الان</span>
-          <ArrowLeft class="size-4" aria-hidden="true" />
+          <span>{{ t('home.bookCtaNow') }}</span>
+          <ArrowLeft class="size-4" :class="{ 'rotate-180': siteDir === 'ltr' }" aria-hidden="true" />
         </NuxtLink>
 
         <!-- Corporate mini-block -->
         <div class="mt-2 text-center">
           <p class="text-xs font-bold text-[#e91e8c]">
-            حلول المؤسسات وبيئات العمل
+            {{ t('services.tabCorporate') }}
           </p>
         </div>
         <div class="grid grid-cols-2 gap-2.5">
@@ -327,10 +329,10 @@ onMounted(() => {
             </div>
             <div class="mt-3 flex-1 flex flex-col">
               <h3 class="text-xs font-bold text-[#1a1a2e] dark:text-white leading-snug group-hover:text-[#e91e8c] transition-colors">
-                {{ card.title }}
+                {{ pick(card.title) }}
               </h3>
               <p class="mt-1 text-[10px] leading-relaxed text-[#555555] dark:text-white/60">
-                {{ card.description }}
+                {{ pick(card.description) }}
               </p>
             </div>
           </a>

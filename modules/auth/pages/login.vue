@@ -5,11 +5,15 @@ import { getApiMessage } from '~/lib/api'
 definePageMeta({ layout: 'default', middleware: 'guest' })
 
 const { login, loading } = useAuth()
+const { t } = useLocale()
 
-const loginSchema = z.object({
-  email: z.string().email('Please enter a valid email address'),
-  password: z.string().min(1, 'Password is required'),
-})
+// Schema messages follow the current site language, so build it per validation.
+function buildLoginSchema() {
+  return z.object({
+    email: z.string().email(t('login.error.emailInvalid')),
+    password: z.string().min(1, t('login.error.passwordRequired')),
+  })
+}
 
 const email = ref('')
 const password = ref('')
@@ -20,7 +24,7 @@ const isSubmitting = computed(() => loading.value)
 
 function issueFor(field: string): string | undefined {
   if (!formTouched.value) return undefined
-  const parsed = loginSchema.safeParse({ email: email.value, password: password.value })
+  const parsed = buildLoginSchema().safeParse({ email: email.value, password: password.value })
   if (!parsed.success) {
     return parsed.error.issues.find((i) => i.path[0] === field)?.message
   }
@@ -30,7 +34,7 @@ function issueFor(field: string): string | undefined {
 async function onSubmit() {
   formTouched.value = true
   error.value = ''
-  const parsed = loginSchema.safeParse({ email: email.value, password: password.value })
+  const parsed = buildLoginSchema().safeParse({ email: email.value, password: password.value })
   if (!parsed.success) return
 
   try {
@@ -65,16 +69,16 @@ async function onSubmit() {
       >
         <CardHeader class="p-0 pb-6">
           <CardTitle class="auth-title text-2xl font-semibold tracking-tight text-white">
-            Welcome back
+            {{ t('login.title') }}
           </CardTitle>
           <CardDescription class="auth-subtitle mt-2 text-sm text-white/70">
-            Log in to your Tawasul Academy account.
+            {{ t('login.subtitle') }}
           </CardDescription>
         </CardHeader>
 
         <form class="auth-form flex flex-col gap-4" @submit.prevent="onSubmit">
           <div class="auth-field flex flex-col gap-1.5">
-            <label for="login-email" class="auth-label text-sm font-medium text-white/90">Email</label>
+            <label for="login-email" class="auth-label text-sm font-medium text-white/90">{{ t('login.email') }}</label>
             <Input
               id="login-email"
               v-model="email"
@@ -91,7 +95,7 @@ async function onSubmit() {
           </div>
 
           <div class="auth-field flex flex-col gap-1.5">
-            <label for="login-password" class="auth-label text-sm font-medium text-white/90">Password</label>
+            <label for="login-password" class="auth-label text-sm font-medium text-white/90">{{ t('login.password') }}</label>
             <Input
               id="login-password"
               v-model="password"
@@ -99,7 +103,7 @@ async function onSubmit() {
               type="password"
               name="password"
               autocomplete="current-password"
-              placeholder="Your password"
+              :placeholder="t('login.passwordPlaceholder')"
               :error="Boolean(issueFor('password'))"
               class="auth-input bg-black/30 border-white/15 text-white placeholder:text-white/40 focus:border-primary"
             >
@@ -109,22 +113,22 @@ async function onSubmit() {
 
           <div class="flex items-center justify-between">
             <NuxtLink to="/forgot-password" class="text-sm font-medium text-primary hover:underline">
-              Forgot password?
+              {{ t('login.forgot') }}
             </NuxtLink>
           </div>
 
           <p v-if="error" data-testid="login-error" class="auth-error text-sm text-destructive">{{ error }}</p>
 
           <Button type="submit" data-testid="login-submit" class="auth-button mt-2 w-full shadow-magenta" :disabled="isSubmitting">
-            {{ isSubmitting ? 'Logging in…' : 'Log in' }}
+            {{ isSubmitting ? t('login.submitting') : t('login.submit') }}
           </Button>
         </form>
 
         <CardFooter class="p-0 pt-6">
           <p class="text-center text-sm text-white/70 w-full">
-            Don't have an account?
+            {{ t('login.noAccount') }}
             <NuxtLink to="/register" class="font-semibold text-primary hover:underline">
-              Register
+              {{ t('login.register') }}
             </NuxtLink>
           </p>
         </CardFooter>
