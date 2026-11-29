@@ -1,6 +1,7 @@
 import { defineEventHandler, readBody, createError, setResponseStatus } from 'h3'
 import { prisma } from '~/server/utils/prisma'
-import { requireAdmin, hashPassword } from '~/server/utils/auth'
+import { hashPassword } from '~/server/utils/auth'
+import { requirePermission } from '~/server/utils/permissions'
 import { adminDoctorCreateWithAccountSchema, validationMessage } from '~/server/utils/validation'
 import { sendEmail, doctorWelcomeTemplate } from '~/server/utils/email'
 
@@ -15,7 +16,7 @@ function slugifyName(name: string): string {
 }
 
 export default defineEventHandler(async (event) => {
-  requireAdmin(event)
+  await requirePermission(event, 'DOCTORS', 'CREATE')
 
   const body = await readBody<unknown>(event).catch(() => undefined)
   const parsed = adminDoctorCreateWithAccountSchema.safeParse(body)

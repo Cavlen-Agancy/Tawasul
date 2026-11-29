@@ -1,10 +1,10 @@
 import { defineEventHandler, readBody, getRouterParam, createError } from 'h3'
 import { prisma } from '~/server/utils/prisma'
-import { requireAdmin } from '~/server/utils/auth'
+import { requirePermission } from '~/server/utils/permissions'
 import { adminDoctorPatchSchema, validationMessage } from '~/server/utils/validation'
 
 export default defineEventHandler(async (event) => {
-  requireAdmin(event)
+  await requirePermission(event, 'DOCTORS', 'UPDATE')
 
   const id = getRouterParam(event, 'id')
   if (!id) {

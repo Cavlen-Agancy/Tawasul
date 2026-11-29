@@ -2,7 +2,7 @@ import { defineEventHandler, readMultipartFormData, getRouterParam, createError 
 import fs from 'node:fs'
 import path from 'node:path'
 import { prisma } from '~/server/utils/prisma'
-import { requireAdmin } from '~/server/utils/auth'
+import { requirePermission } from '~/server/utils/permissions'
 
 const ALLOWED = [
   { type: 'image/jpeg', ext: 'jpg', magic: (b: Buffer) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
@@ -11,7 +11,7 @@ const ALLOWED = [
 ]
 
 export default defineEventHandler(async (event) => {
-  requireAdmin(event)
+  await requirePermission(event, 'DOCTORS', 'UPDATE')
   const id = getRouterParam(event, 'id')
   if (!id) throw createError({ statusCode: 400, message: 'Doctor ID is required' })
 
