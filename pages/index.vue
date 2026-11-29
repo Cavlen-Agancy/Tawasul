@@ -298,7 +298,8 @@ const courses: LocalizedCourse[] = [
                   dir="ltr"
                   autocomplete="tel"
                   :placeholder="t('home.phone')"
-                  class="desktop-hero-input tnum h-10 w-full rounded-full bg-transparent px-3 text-right text-sm text-white placeholder:text-white/50 focus:outline-none"
+                  :class="siteDir === 'rtl' ? 'text-right' : 'text-left'"
+                  class="desktop-hero-input tnum h-10 w-full rounded-full bg-transparent px-3 text-sm text-white placeholder:text-white/50 focus:outline-none"
                 >
               </div>
 
@@ -465,7 +466,7 @@ const courses: LocalizedCourse[] = [
               </div>
 
               <!-- Input 1: Client Name matching Image 1 -->
-              <div class="flex flex-col gap-1.5 text-right">
+              <div class="flex flex-col gap-1.5 text-start">
                 <label for="m-client-name" class="text-xs font-medium text-white/90">
                   {{ t('home.clientName') }}
                 </label>
@@ -480,7 +481,7 @@ const courses: LocalizedCourse[] = [
               </div>
 
               <!-- Input 2: Phone / WhatsApp -->
-              <div class="flex flex-col gap-1.5 text-right">
+              <div class="flex flex-col gap-1.5 text-start">
                 <label for="m-client-phone" class="text-xs font-medium text-white/90">
                   {{ t('home.phone') }}
                 </label>
@@ -491,12 +492,13 @@ const courses: LocalizedCourse[] = [
                   dir="ltr"
                   autocomplete="tel"
                   placeholder="+20 100 000 0000"
-                  class="tnum h-11 w-full rounded-2xl border border-white/10 bg-[#101017] px-4 text-left text-xs text-white placeholder:text-white/35 focus:border-[#e91e8c] focus:outline-none focus:ring-1 focus:ring-[#e91e8c]"
+                  :class="siteDir === 'rtl' ? 'text-right' : 'text-left'"
+                  class="tnum h-11 w-full rounded-2xl border border-white/10 bg-[#101017] px-4 text-xs text-white placeholder:text-white/35 focus:border-[#e91e8c] focus:outline-none focus:ring-1 focus:ring-[#e91e8c]"
                 >
               </div>
 
               <!-- Dropdown 3: Service -->
-              <div class="flex flex-col gap-1.5 text-right w-full">
+              <div class="flex flex-col gap-1.5 text-start w-full">
                 <label for="m-native-select" class="text-xs font-medium text-white/90">
                   {{ t('home.serviceType') }}
                 </label>
