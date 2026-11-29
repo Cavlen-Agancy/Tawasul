@@ -200,6 +200,11 @@ export default defineNuxtConfig({
         {
           innerHTML: `(function(){try{var m=localStorage.getItem('tawasul-color-mode')||'dark';var d=m==='system'?window.matchMedia('(prefers-color-scheme: dark)').matches:(m!=='light');var r=document.documentElement;if(d){r.classList.add('dark');r.classList.remove('light');r.setAttribute('data-theme','dark');}else{r.classList.remove('dark');r.classList.add('light');r.setAttribute('data-theme','light');}}catch(e){}})();`,
         },
+        {
+          // Set lang/dir before paint from the saved locale, else the device language
+          // (mirrors useLocale's initLocale; only manual choices are saved).
+          innerHTML: `(function(){try{var l=localStorage.getItem('tawasul-locale');if(l!=='ar'&&l!=='en'){l=(navigator.language||'ar').toLowerCase().indexOf('ar')===0?'ar':'en';}var r=document.documentElement;r.setAttribute('lang',l);r.setAttribute('dir',l==='ar'?'rtl':'ltr');}catch(e){}})();`,
+        },
       ],
       link: [
         { rel: 'icon', type: 'image/png', href: '/favicon.png' },

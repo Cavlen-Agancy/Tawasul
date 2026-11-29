@@ -1,33 +1,40 @@
 <script setup lang="ts">
 import { z } from 'zod'
+import { Eye, EyeOff } from 'lucide-vue-next'
 import { getApiMessage } from '~/lib/api'
 
 definePageMeta({ layout: 'default', middleware: 'guest' })
 
 const { fetchMe } = useAuth()
+const { t } = useLocale()
 
-const registerSchema = z
-  .object({
-    name: z.string().min(2, 'Name must be at least 2 characters'),
-    email: z.string().email('Please enter a valid email address'),
-    password: z.string().min(8, 'Password must be at least 8 characters'),
-    confirmPassword: z.string(),
-  })
-  .refine((v) => v.password === v.confirmPassword, {
-    path: ['confirmPassword'],
-    message: 'Passwords do not match',
-  })
+// Schema messages follow the current site language, so build it per submit.
+function buildRegisterSchema() {
+  return z
+    .object({
+      name: z.string().min(2, t('register.error.nameMin')),
+      email: z.string().email(t('register.error.emailInvalid')),
+      password: z.string().min(8, t('register.error.passwordMin')),
+      confirmPassword: z.string(),
+    })
+    .refine((v) => v.password === v.confirmPassword, {
+      path: ['confirmPassword'],
+      message: t('register.error.passwordsMismatch'),
+    })
+}
 
 const name = ref('')
 const email = ref('')
 const password = ref('')
 const confirmPassword = ref('')
+const showPassword = ref(false)
+const showConfirmPassword = ref(false)
 const error = ref('')
 const submitting = ref(false)
 
 async function onSubmit() {
   error.value = ''
-  const parsed = registerSchema.safeParse({
+  const parsed = buildRegisterSchema().safeParse({
     name: name.value,
     email: email.value,
     password: password.value,
@@ -36,7 +43,7 @@ async function onSubmit() {
 
   // Show error only on form submit as a single alert message
   if (!parsed.success) {
-    error.value = parsed.error.issues[0]?.message || 'Please check your inputs'
+    error.value = parsed.error.issues[0]?.message || t('register.error.generic')
     return
   }
 
@@ -84,10 +91,10 @@ async function onSubmit() {
       >
         <CardHeader class="p-0 pb-4 sm:pb-6">
           <CardTitle class="auth-title text-2xl font-semibold tracking-tight text-white">
-            Create your account
+            {{ t('register.title') }}
           </CardTitle>
           <CardDescription class="auth-subtitle mt-1.5 sm:mt-2 text-sm text-white/70">
-            Join Tawasul Academy and start your journey to wellbeing.
+            {{ t('register.subtitle') }}
           </CardDescription>
         </CardHeader>
 
@@ -104,14 +111,14 @@ async function onSubmit() {
         <form class="auth-form flex flex-col gap-3 sm:gap-4" @submit.prevent="onSubmit">
           <!-- Full Name -->
           <div class="auth-field flex flex-col gap-1">
-            <label for="register-name" class="auth-label text-sm font-medium text-white/90">Full Name</label>
+            <label for="register-name" class="auth-label text-sm font-medium text-white/90">{{ t('register.name') }}</label>
             <Input
               id="register-name"
               v-model="name"
               data-testid="register-name"
               name="name"
               autocomplete="name"
-              placeholder="Ahmed Hassan"
+              :placeholder="t('register.namePlaceholder')"
               class="auth-input bg-black/30 border-white/15 text-white placeholder:text-white/40 focus:border-primary"
             >
             </Input>
@@ -119,7 +126,7 @@ async function onSubmit() {
 
           <!-- Email -->
           <div class="auth-field flex flex-col gap-1">
-            <label for="register-email" class="auth-label text-sm font-medium text-white/90">Email</label>
+            <label for="register-email" class="auth-label text-sm font-medium text-white/90">{{ t('register.email') }}</label>
             <Input
               id="register-email"
               v-model="email"
@@ -127,7 +134,7 @@ async function onSubmit() {
               type="email"
               name="email"
               autocomplete="email"
-              placeholder="ahmed@example.com"
+              :placeholder="t('register.emailPlaceholder')"
               class="auth-input bg-black/30 border-white/15 text-white placeholder:text-white/40 focus:border-primary"
             >
             </Input>
@@ -135,46 +142,70 @@ async function onSubmit() {
 
           <!-- Password -->
           <div class="auth-field flex flex-col gap-1">
-            <label for="register-password" class="auth-label text-sm font-medium text-white/90">Password</label>
-            <Input
-              id="register-password"
-              v-model="password"
-              data-testid="register-password"
-              type="password"
-              name="password"
-              autocomplete="new-password"
-              placeholder="At least 8 characters"
-              class="auth-input bg-black/30 border-white/15 text-white placeholder:text-white/40 focus:border-primary"
-            >
-            </Input>
+            <label for="register-password" class="auth-label text-sm font-medium text-white/90">{{ t('register.password') }}</label>
+            <div class="relative">
+              <Input
+                id="register-password"
+                v-model="password"
+                data-testid="register-password"
+                :type="showPassword ? 'text' : 'password'"
+                name="password"
+                autocomplete="new-password"
+                :placeholder="t('register.passwordPlaceholder')"
+                class="auth-input bg-black/30 border-white/15 text-white placeholder:text-white/40 focus:border-primary pe-10"
+              >
+              </Input>
+              <button
+                type="button"
+                data-testid="register-password-toggle"
+                class="absolute end-3 top-1/2 -translate-y-1/2 text-white/50 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                :aria-label="showPassword ? t('register.hidePassword') : t('register.showPassword')"
+                @click="showPassword = !showPassword"
+              >
+                <EyeOff v-if="showPassword" class="h-4 w-4" />
+                <Eye v-else class="h-4 w-4" />
+              </button>
+            </div>
           </div>
 
           <!-- Confirm Password -->
           <div class="auth-field flex flex-col gap-1">
-            <label for="register-confirm" class="auth-label text-sm font-medium text-white/90">Confirm Password</label>
-            <Input
-              id="register-confirm"
-              v-model="confirmPassword"
-              data-testid="register-confirm"
-              type="password"
-              name="confirmPassword"
-              autocomplete="new-password"
-              placeholder="Repeat your password"
-              class="auth-input bg-black/30 border-white/15 text-white placeholder:text-white/40 focus:border-primary"
-            >
-            </Input>
+            <label for="register-confirm" class="auth-label text-sm font-medium text-white/90">{{ t('register.confirmPassword') }}</label>
+            <div class="relative">
+              <Input
+                id="register-confirm"
+                v-model="confirmPassword"
+                data-testid="register-confirm"
+                :type="showConfirmPassword ? 'text' : 'password'"
+                name="confirmPassword"
+                autocomplete="new-password"
+                :placeholder="t('register.confirmPasswordPlaceholder')"
+                class="auth-input bg-black/30 border-white/15 text-white placeholder:text-white/40 focus:border-primary pe-10"
+              >
+              </Input>
+              <button
+                type="button"
+                data-testid="register-confirm-toggle"
+                class="absolute end-3 top-1/2 -translate-y-1/2 text-white/50 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                :aria-label="showConfirmPassword ? t('register.hidePassword') : t('register.showPassword')"
+                @click="showConfirmPassword = !showConfirmPassword"
+              >
+                <EyeOff v-if="showConfirmPassword" class="h-4 w-4" />
+                <Eye v-else class="h-4 w-4" />
+              </button>
+            </div>
           </div>
 
           <Button type="submit" data-testid="register-submit" class="auth-button mt-2 w-full shadow-magenta" :disabled="submitting">
-            {{ submitting ? 'Creating account…' : 'Create account' }}
+            {{ submitting ? t('register.submitting') : t('register.submit') }}
           </Button>
         </form>
 
         <CardFooter class="p-0 pt-4 sm:pt-6">
           <p class="text-center text-xs sm:text-sm text-white/70 w-full">
-            Already have an account?
+            {{ t('register.haveAccount') }}
             <NuxtLink to="/login" class="font-semibold text-primary hover:underline">
-              Log in
+              {{ t('register.login') }}
             </NuxtLink>
           </p>
         </CardFooter>
@@ -226,7 +257,7 @@ async function onSubmit() {
     font-size: 0.8rem !important;
     margin-bottom: 0.2rem !important;
     display: block !important;
-    text-align: right !important;
+    text-align: start !important;
   }
 
   .auth-input,

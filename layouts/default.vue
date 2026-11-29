@@ -9,6 +9,7 @@ const route = useRoute()
 
 const { isLoggedIn, user, logout } = useAuth()
 const { email, phone, whatsappUrl } = useSiteSettings()
+const { dir: siteDir, locale: siteLocale } = useLocale()
 
 const isAuthPage = computed(() => {
   const p = route.path
@@ -20,7 +21,7 @@ watch(() => route.fullPath, () => {
 })
 
 useHead({
-  htmlAttrs: { dir: 'rtl', lang: 'ar' },
+  htmlAttrs: { dir: siteDir, lang: siteLocale },
   // Almarai is self-hosted via assets/css/fonts.css (loaded globally in nuxt.config).
 })
 
@@ -43,8 +44,8 @@ async function handleLogout() {
 
 <template>
   <div
-    dir="rtl"
-    lang="ar"
+    :dir="siteDir"
+    :lang="siteLocale"
     class="flex min-h-screen flex-col bg-background text-foreground selection:bg-primary/20 selection:text-primary"
     :class="{ 'marketing-layout': !isAuthPage }"
   >
@@ -93,6 +94,7 @@ async function handleLogout() {
 
         <!-- Actions -->
         <div class="hidden items-center gap-3 lg:flex">
+          <LocaleToggle size="sm" />
           <ThemeToggle size="sm" />
           <template v-if="isLoggedIn">
             <Button
@@ -122,6 +124,7 @@ async function handleLogout() {
 
         <!-- Mobile Controls -->
         <div class="flex items-center gap-2 lg:hidden">
+          <LocaleToggle size="sm" />
           <ThemeToggle size="sm" />
           <Button
             size="sm"
