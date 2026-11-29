@@ -3,9 +3,6 @@ import {
   CalendarDays,
   LogOut,
   Menu as MenuIcon,
-  TriangleAlert,
-  User,
-  Users,
 } from 'lucide-vue-next'
 
 // Doctor panel is English-only → force LTR, overriding global RTL
@@ -14,22 +11,15 @@ useHead({
 })
 
 const { logout, user } = useAuth()
-const { profile, fetchProfile } = useDoctorDashboard()
 const route = useRoute()
 
 const mobileNavOpen = ref(false)
 
 const navItems = [
   { label: 'My Calendar', to: '/doctor/calendar', icon: CalendarDays, dataTestId: 'nav-calendar' },
-  { label: 'My Patients', to: '/doctor/patients', icon: Users, dataTestId: 'nav-patients' },
-  { label: 'My Profile', to: '/doctor/profile', icon: User, dataTestId: 'nav-profile' },
 ]
 
 const isActive = (to: string) => route.path.startsWith(to)
-
-onMounted(() => {
-  if (!profile.value) void fetchProfile()
-})
 </script>
 
 <template>
@@ -134,17 +124,6 @@ onMounted(() => {
       <div class="flex-1 overflow-auto">
         <div class="p-4 md:p-8">
           <Toaster />
-          <div
-            v-if="profile && !profile.bio"
-            class="mb-4 flex items-start gap-3 rounded-2xl border border-yellow-300 bg-yellow-50 p-4 dark:border-yellow-900/50 dark:bg-yellow-950/30"
-            data-testid="incomplete-profile-banner"
-          >
-            <TriangleAlert class="mt-0.5 size-5 shrink-0 text-yellow-600 dark:text-yellow-400" />
-            <p class="text-sm text-yellow-800 dark:text-yellow-200">
-              Your profile is incomplete. Please complete your profile so patients can find you.
-              <NuxtLink to="/doctor/profile" class="font-semibold underline">Complete profile</NuxtLink>
-            </p>
-          </div>
           <slot />
         </div>
       </div>

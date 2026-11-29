@@ -36,6 +36,7 @@ definePageMeta({
 const {
   bookings,
   pendingBookings,
+  paymentExceptions,
   activeDoctors,
   loading,
   error,
@@ -306,7 +307,7 @@ function openDetail(booking: AdminBooking) {
   assignError.value = ''
   showCancelConfirm.value = false
   detailOpen.value = true
-  if (booking.status === 'PENDING' && canAssign.value) {
+  if (booking.status === 'PENDING' && !booking.doctorId && canAssign.value) {
     void fetchActiveDoctors()
   }
 }
@@ -977,6 +978,7 @@ onMounted(async () => {
                   </p>
                 </div>
                 <Button
+                  v-if="!b.doctorId"
                   variant="outline"
                   size="sm"
                   class="h-7 px-2.5 text-xs text-primary border-primary/40 hover:bg-primary/10 hover:text-primary font-semibold shrink-0"
@@ -989,6 +991,25 @@ onMounted(async () => {
             </div>
           </div>
         </Card>
+        <!-- Successful payments that could not safely confirm a booking -->
+        <Card class="rounded-2xl border border-border/80 bg-card p-4 shadow-soft">
+          <div class="flex items-center justify-between border-b border-border/60 pb-3">
+            <span class="text-sm font-bold text-foreground">Payment exceptions</span>
+            <span
+              class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800 dark:bg-amber-950/80 dark:text-amber-300"
+              data-testid="payment-exceptions-count"
+            >{{ paymentExceptions.length }}</span>
+          </div>
+          <p v-if="paymentExceptions.length === 0" class="py-4 text-center text-xs text-muted-foreground" data-testid="no-payment-exceptions">
+            No payments require manual review.
+          </p>
+          <div v-for="x in paymentExceptions" :key="x.id" class="mt-3 rounded-xl border border-amber-200/70 bg-amber-50/60 p-3 dark:border-amber-900/50 dark:bg-amber-950/20" :data-testid="`payment-exception-${x.id}`">
+            <p class="truncate text-xs font-bold text-foreground">{{ x.patientName }}</p>
+            <p class="mt-0.5 text-[11px] text-muted-foreground">{{ formatPendingDate(x.date, x.startTime) }} · {{ x.doctorName || 'Unassigned' }}</p>
+            <p class="mt-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">{{ x.reason }}</p>
+          </div>
+        </Card>
+
       </aside>
 
       <!-- Main Calendar Area -->
@@ -1177,7 +1198,7 @@ onMounted(async () => {
 
             <!-- Doctor Assignment Section (For PENDING bookings only) -->
             <div
-              v-if="detailTarget.status === 'PENDING' && canAssign"
+              v-if="detailTarget.status === 'PENDING' && !detailTarget.doctorId && canAssign"
               class="rounded-2xl border border-border/80 bg-muted/20 p-4 space-y-3"
             >
               <p class="text-xs font-bold text-foreground flex items-center gap-1.5">

@@ -43,12 +43,16 @@ model Permission {
 }
 
 model Doctor {
-  id              String         @id @default(cuid())
-  userId          String         @unique
-  bio             String?
-  slug            String         @unique
-  specializations String[]
-  isActive        Boolean        @default(true)
+  id                   String         @id @default(cuid())
+  userId               String         @unique
+  bio                  String?
+  slug                 String         @unique
+  specializations      String[]
+  isActive             Boolean        @default(true)
+  /// Per-hour consultation price in minor units (e.g. cents). 0 means use legacy global price.
+  consultationPriceCents Int           @default(0)
+  currency             String         @default("EGP")
+  sessionDuration      Int            @default(60)
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
   availability    Availability[]
@@ -183,8 +187,11 @@ model Settings {
   contactPhone           String   @default("")
   whatsappNumber         String   @default("")
   paymentGateway         String   @default("paymob")
+  paymentGatewayMode     String   @default("TEST")
   paymentGatewayKey      String   @default("")
   paymentGatewaySecret   String   @default("")
+  paymentIntegrationId   String   @default("")
+  paymentConfigVersion   Int      @default(0)
   sessionJoinMode        SessionJoinMode @default(PRODUCTION)
   sessionPricePerHour    Decimal  @default(0) @db.Decimal(10, 2)
   defaultSessionDuration Int      @default(60)
@@ -193,6 +200,46 @@ model Settings {
   updatedAt              DateTime @updatedAt
 
   @@map("settings")
+}
+
+model BlogPost {
+  id          String        @id @default(cuid())
+  slug        String        @unique
+  title       String
+  excerpt     String
+  body        String        @db.Text
+  author      String
+  category    String?
+  coverImage  String?
+  status      BlogPostStatus @default(DRAFT)
+  publishedAt DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  images      BlogImage[]
+
+  @@index([status, publishedAt])
+  @@map("blog_posts")
+}
+
+/// Article gallery. `BlogPost.coverImage` remains the selected cover URL for
+/// backward compatibility and SEO; every entry references a retained file.
+model BlogImage {
+  id         String   @id @default(cuid())
+  blogPostId String
+  url        String
+  alt        String?
+  position   Int      @default(0)
+  createdAt  DateTime @default(now())
+  post       BlogPost @relation(fields: [blogPostId], references: [id], onDelete: Cascade)
+
+  @@unique([blogPostId, url])
+  @@index([blogPostId, position])
+  @@map("blog_images")
+}
+
+enum BlogPostStatus {
+  DRAFT
+  PUBLISHED
 }
 
 enum AccountType {

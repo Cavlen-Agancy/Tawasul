@@ -5,6 +5,11 @@ export interface PublicDoctor {
   slug: string
   bio: string | null
   specializations: string[]
+  consultationPriceCents: number
+  /** Authoritative hourly price for this doctor, including legacy fallback. */
+  effectivePriceCents: number
+  currency: string
+  sessionDuration: number
 }
 
 export interface Slot {

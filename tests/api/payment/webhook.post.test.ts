@@ -276,4 +276,72 @@ describe('POST /api/payment/webhook', () => {
       expectApiError(e, 400, 'Invalid signature')
     }
   })
+  it('records an admin-reviewable exception when payment succeeds after hold expiry', async () => {
+    setPaymobEnv('paymob-hmac-secret')
+    const patient = await createTestUser({ emailVerified: true, email: `wh-late-${Date.now()}@test.com` })
+    toDeleteUsers.push(patient.id)
+    const bookingId = await createPendingBooking(patient.id)
+    toDeleteBookings.push(bookingId)
+    await prisma.booking.update({
+      where: { id: bookingId },
+      data: { holdExpiresAt: new Date(Date.now() - 1000) },
+    })
+    const body = paymobBody(bookingId)
+    const event = () => buildApiEvent(body, 'hmac', paymobSignature(body))
+
+    await handler(event())
+    await handler(event())
+
+    const booking = await prisma.booking.findUnique({ where: { id: bookingId } })
+    const payment = await prisma.payment.findUnique({ where: { bookingId } })
+    expect(booking?.status).toBe('IN_REVIEW')
+    expect(booking?.notes).toBe('PAYMENT_EXCEPTION:hold_expired')
+    expect(payment?.status).toBe('SUCCESS')
+  })
+
+  it('never confirms a paid booking when another booking took the slot', async () => {
+    setPaymobEnv('paymob-hmac-secret')
+    const patient = await createTestUser({ emailVerified: true, email: `wh-conflict-${Date.now()}@test.com` })
+    toDeleteUsers.push(patient.id)
+    const bookingId = await createPendingBooking(patient.id)
+    toDeleteBookings.push(bookingId)
+    const pending = await prisma.booking.findUniqueOrThrow({ where: { id: bookingId } })
+    const other = await prisma.booking.create({
+      data: {
+        userId: patient.id,
+        doctorId: doctorFixture.doctor.id,
+        date: pending.date,
+        startTime: pending.startTime,
+        endTime: pending.endTime,
+        service: 'Marital Counseling',
+        status: 'CONFIRMED',
+        sessionType: 'ONLINE',
+      },
+    })
+    toDeleteBookings.push(other.id)
+
+    const body = paymobBody(bookingId)
+    await handler(buildApiEvent(body, 'hmac', paymobSignature(body)))
+
+    const booking = await prisma.booking.findUnique({ where: { id: bookingId } })
+    expect(booking?.status).toBe('IN_REVIEW')
+    expect(booking?.notes).toBe('PAYMENT_EXCEPTION:slot_conflict')
+  })
+
+  it('rejects a Paymob signature supplied only in the query string', async () => {
+    setPaymobEnv('paymob-hmac-secret')
+    const patient = await createTestUser({ emailVerified: true, email: `wh-query-${Date.now()}@test.com` })
+    toDeleteUsers.push(patient.id)
+    const bookingId = await createPendingBooking(patient.id)
+    toDeleteBookings.push(bookingId)
+    const body = paymobBody(bookingId)
+    const event = createApiEvent({
+      method: 'POST',
+      url: `/api/payment/webhook?hmac=${paymobSignature(body)}`,
+      body,
+      context: {},
+    })
+    await expect(handler(event)).rejects.toMatchObject({ statusCode: 400 })
+  })
+
 })

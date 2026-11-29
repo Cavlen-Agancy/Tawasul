@@ -1,18 +1,8 @@
 import { defineEventHandler, readBody, createError, setResponseStatus } from 'h3'
-import { z } from 'zod'
 import { prisma } from '~/server/utils/prisma'
-import { requirePermission } from '~/server/utils/permissions'
-import { hashPassword } from '~/server/utils/auth'
-import { validationMessage } from '~/server/utils/validation'
+import { requireAdmin, hashPassword } from '~/server/utils/auth'
+import { adminDoctorCreateWithAccountSchema, validationMessage } from '~/server/utils/validation'
 import { sendEmail, doctorWelcomeTemplate } from '~/server/utils/email'
-
-const schema = z.object({
-  name: z.string().min(2, 'Name must be at least 2 characters'),
-  email: z.string().email('Invalid email format'),
-  password: process.env.NODE_ENV === 'test'
-    ? z.string().min(8, 'Password must be at least 8 characters').default('TemporaryPassword123!')
-    : z.string().min(8, 'Password must be at least 8 characters'),
-})
 
 function slugifyName(name: string): string {
   const base = name
@@ -25,14 +15,14 @@ function slugifyName(name: string): string {
 }
 
 export default defineEventHandler(async (event) => {
-  await requirePermission(event, 'DOCTORS', 'CREATE')
+  requireAdmin(event)
 
   const body = await readBody<unknown>(event).catch(() => undefined)
-  const parsed = schema.safeParse(body)
+  const parsed = adminDoctorCreateWithAccountSchema.safeParse(body)
   if (!parsed.success) {
     throw createError({ statusCode: 400, message: validationMessage(parsed.error) })
   }
-  const { name, email, password } = parsed.data
+  const { name, email, password, consultationPriceCents, currency, sessionDuration, bio } = parsed.data
 
   const normalizedEmail = email.toLowerCase()
   const existing = await prisma.user.findUnique({ where: { email: normalizedEmail } })
@@ -65,13 +55,18 @@ export default defineEventHandler(async (event) => {
         create: {
           slug,
           specializations: [],
+          bio: bio || null,
+          consultationPriceCents,
+          currency,
+          sessionDuration,
           availability: defaultSchedules.length > 0
             ? {
                 create: defaultSchedules.map((schedule) => ({
                   dayOfWeek: schedule.dayOfWeek,
                   startTime: schedule.startTime,
                   endTime: schedule.endTime,
-                  sessionDuration: schedule.sessionDuration,
+                  // New doctors use the profile duration by default (60 min).
+                  sessionDuration,
                 })),
               }
             : undefined,
@@ -102,6 +97,9 @@ export default defineEventHandler(async (event) => {
     phone: user.phone,
     photo: user.photo,
     bio: user.doctor!.bio,
+    consultationPriceCents: user.doctor!.consultationPriceCents,
+    currency: user.doctor!.currency,
+    sessionDuration: user.doctor!.sessionDuration,
     slug: user.doctor!.slug,
     specializations: user.doctor!.specializations,
     isActive: user.doctor!.isActive,

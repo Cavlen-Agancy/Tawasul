@@ -21,7 +21,7 @@ import type { DoctorBooking } from '~/modules/doctor/composables/useDoctorDashbo
 
 definePageMeta({
   layout: 'doctor-layout',
-  middleware: ['auth', 'doctor-only'],
+  middleware: ['auth', 'doctor-only', 'doctor-scope'],
 })
 
 const { bookings, error, fetchBookings } = useDoctorDashboard()
@@ -39,7 +39,6 @@ const detail = ref<{
   service: string
   status: string
   sessionType: 'ONLINE' | 'IN_CLINIC'
-  paymentStatus: string | null
 } | null>(null)
 
 const now = ref(Date.now())
@@ -329,6 +328,10 @@ function getEventClass(status: string): string {
   }
 }
 
+function sessionTypeLabel(type?: string): string {
+  return type === 'IN_CLINIC' ? 'In clinic' : 'Online'
+}
+
 const calendarEvents = computed(() =>
   filteredBookings.value.map((b) => ({
     id: b.id,
@@ -422,9 +425,10 @@ function renderEventContent(arg: EventContentArg) {
     const strike = isCancelled ? 'line-through opacity-60' : ''
     return {
       html: `
-        <div class="flex items-center gap-1.5 px-2 py-0.5 rounded text-xs truncate w-full cursor-pointer ${strike}">
+        <div class="flex items-center gap-1.5 px-2 py-0.5 rounded text-xs truncate w-full cursor-pointer ${strike}" data-appointment-type="${props.sessionType}">
           <span class="size-2 rounded-full shrink-0" style="background-color: ${dotBg}"></span>
           <span class="font-medium truncate text-foreground">${patientName}</span>
+          <span class="text-[10px] shrink-0 opacity-70">${sessionTypeLabel(props.sessionType)}</span>
           <span class="opacity-70 text-[10px] shrink-0 ml-auto">${props.startTime}</span>
         </div>
       `,
@@ -436,14 +440,17 @@ function renderEventContent(arg: EventContentArg) {
   if (arg.view.type === 'timeGridDay') {
     return {
       html: `
-        <div class="h-full w-full p-3 flex flex-col justify-between overflow-hidden cursor-pointer ${strike}">
+        <div class="h-full w-full p-3 flex flex-col justify-between overflow-hidden cursor-pointer ${strike}" data-appointment-type="${props.sessionType}">
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
               <div class="font-bold text-sm text-foreground truncate">${patientName}</div>
               <div class="text-xs mt-1 truncate text-foreground/80">${service}</div>
             </div>
-            ${isPending ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-200/80 text-amber-900 dark:bg-amber-950 dark:text-amber-200 shrink-0">Pending</span>' : ''}
-            ${isCancelled ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-muted text-muted-foreground shrink-0">Cancelled</span>' : ''}
+            <div class="flex flex-col items-end gap-1 shrink-0">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${props.sessionType === 'IN_CLINIC' ? 'bg-muted text-muted-foreground' : 'bg-primary/10 text-primary'}">${sessionTypeLabel(props.sessionType)}</span>
+              ${isPending ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-200/80 text-amber-900 dark:bg-amber-950 dark:text-amber-200">Pending</span>' : ''}
+              ${isCancelled ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-muted text-muted-foreground">Cancelled</span>' : ''}
+            </div>
           </div>
           <div class="flex items-center justify-between text-xs mt-2 pt-2 border-t border-border/50">
             <span class="font-mono text-xs opacity-75">${timeStr}</span>
@@ -457,13 +464,14 @@ function renderEventContent(arg: EventContentArg) {
   // Week view card
   return {
     html: `
-      <div class="h-full w-full p-2 flex flex-col justify-between overflow-hidden leading-snug cursor-pointer ${strike}">
+      <div class="h-full w-full p-2 flex flex-col justify-between overflow-hidden leading-snug cursor-pointer ${strike}" data-appointment-type="${props.sessionType}">
         <div class="min-w-0">
           <div class="font-bold text-xs text-foreground truncate">${patientName}</div>
           <div class="text-[11px] truncate mt-0.5 text-foreground/80">${service}</div>
         </div>
         <div class="flex items-center justify-between text-[10px] opacity-75 font-mono mt-1">
           <span>${formatTime(props.startTime)}</span>
+          <span class="font-sans">${sessionTypeLabel(props.sessionType)}</span>
           ${isPending ? '<span class="text-amber-600 dark:text-amber-400 font-bold">⚠️</span>' : ''}
         </div>
       </div>
@@ -925,10 +933,17 @@ onBeforeUnmount(() => {
                     </span>
                     <span class="font-semibold text-foreground">{{ detail.service || 'Mental Health Counseling' }}</span>
                   </div>
+                  <div class="flex items-center justify-between p-3" data-testid="appointment-type">
+                    <span class="flex items-center gap-2 text-muted-foreground">
+                      <Video class="size-3.5 text-primary" aria-hidden="true" />
+                      Appointment Type
+                    </span>
+                    <span class="font-semibold text-foreground">{{ sessionTypeLabel(detail.sessionType) }}</span>
+                  </div>
                 </div>
               </div>
 
-              <!-- Join Session -->
+              <!-- Join Session: online only, inside the configured window -->
               <div v-if="detail.status === 'CONFIRMED' && detail.sessionType === 'ONLINE'">
                 <Button
                   class="w-full"
@@ -943,6 +958,13 @@ onBeforeUnmount(() => {
                 <p v-if="!canJoinBooking(detail)" class="mt-1.5 text-center text-xs text-muted-foreground">
                   {{ joinWindowMessage(detail) }}
                 </p>
+              </div>
+              <div
+                v-else-if="detail.sessionType === 'IN_CLINIC'"
+                class="rounded-xl border border-border bg-muted/30 p-3 text-center text-xs font-medium text-muted-foreground"
+                data-testid="in-clinic-notice"
+              >
+                In-clinic appointment — no online session is available.
               </div>
             </template>
             <p v-else class="text-sm text-muted-foreground">Could not load session details.</p>

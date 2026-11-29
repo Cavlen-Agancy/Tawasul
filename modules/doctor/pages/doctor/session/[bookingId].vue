@@ -41,7 +41,7 @@ interface SessionTokenResponse {
 
 definePageMeta({
   layout: 'session',
-  middleware: ['auth', 'doctor-only'],
+  middleware: ['auth', 'doctor-only', 'doctor-scope'],
   pageTransition: false,
   layoutTransition: false,
 })

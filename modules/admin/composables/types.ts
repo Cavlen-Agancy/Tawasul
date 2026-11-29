@@ -18,11 +18,100 @@ export interface PendingBooking {
   patientName: string
   patientEmail: string
   patientPhone: string
+  doctorId?: string | null
   date: string
   startTime: string
   endTime: string
   status: string
   createdAt: string
+}
+
+export interface PaymentGatewayStatus {
+  provider: 'paymob' | 'stripe'
+  mode: 'TEST' | 'LIVE'
+  source: 'database' | 'environment'
+  version: number
+  apiKeyConfigured: boolean
+  verifySecretConfigured: boolean
+  integrationIdConfigured: boolean
+}
+
+export interface AdminBlogImage {
+  /** Null for a legacy cover that predates the gallery table. */
+  id: string | null
+  url: string
+  alt: string | null
+  position: number
+  legacy: boolean
+}
+
+export interface AdminBlogPost {
+  id: string
+  slug: string
+  title: string
+  excerpt: string
+  body: string
+  author: string
+  category: string | null
+  coverImage: string | null
+  images: AdminBlogImage[]
+  imageCount: number
+  status: 'DRAFT' | 'PUBLISHED'
+  publishedAt: string | null
+  updatedAt: string
+  createdAt: string
+  readingMinutes: number
+}
+
+export interface AdminBlogPostCreateInput {
+  title: string
+  excerpt: string
+  body: string
+  author: string
+  category?: string
+  status?: 'DRAFT' | 'PUBLISHED'
+}
+
+export interface AdminBlogPostPatchInput extends Partial<AdminBlogPostCreateInput> {
+  coverImage?: string
+}
+
+export interface StagedBlogImage {
+  /** Opaque, server-generated id. Never a filesystem path. */
+  id: string
+  /** Authenticated admin-only URL; never a public upload path. */
+  url: string
+  alt: string | null
+  position: number
+  ext: string
+  bytes: number
+  createdAt: string
+}
+
+export interface BlogStagingState {
+  images: StagedBlogImage[]
+  coverId: string | null
+}
+
+export interface AdminBlogList {
+  articles: AdminBlogPost[]
+  total: number
+  page: number
+  pageSize: number
+  totalPages: number
+  counts: { total: number; published: number; drafts: number }
+}
+
+export interface PaymentException {
+  id: string
+  patientName: string
+  doctorName: string | null
+  date: string
+  startTime: string
+  endTime: string
+  status: string
+  paymentStatus: string | null
+  reason: string
 }
 
 export interface AdminDoctor {
@@ -34,6 +123,9 @@ export interface AdminDoctor {
   specializations?: string[]
   isActive: boolean
   slug?: string
+  consultationPriceCents?: number
+  currency?: string
+  sessionDuration?: number
   sessionCountThisMonth?: number
   sessionCountAllTime?: number
 }
@@ -148,9 +240,7 @@ export interface AdminSettings {
   contactEmail: string
   contactPhone: string
   whatsappNumber: string
-  paymentGateway: string
-  paymentGatewayKey: string
-  paymentGatewaySecret: string
+  paymentGateway?: string
   /** Only returned to ADMIN; omitted for STAFF responses. */
   sessionJoinMode?: 'PRODUCTION' | 'TEST'
   sessionPricePerHour: number

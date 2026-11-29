@@ -5,13 +5,11 @@ import timeGridPlugin from '@fullcalendar/timegrid'
 import interactionPlugin from '@fullcalendar/interaction'
 import {
   Calendar as CalendarIcon,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
   CreditCard,
   Plus,
-  ShieldCheck,
   Stethoscope,
   User,
   Video,
@@ -34,7 +32,6 @@ definePageMeta({
 
 const {
   allBookings,
-  availableSlots,
   isLoading,
   error,
   fetchAllBookings,
@@ -42,24 +39,6 @@ const {
   fetchAvailableSlots,
   cancelAppointment,
   rescheduleBooking,
-  openBookingFlow,
-  closeBookingFlow,
-  bookingFlowOpen,
-  bookingStep,
-  bookingSessionType,
-  bookingFlowDate,
-  bookingFlowSlots,
-  bookingFlowTime,
-  bookingFlowLoading,
-  bookingFlowError,
-  bookingFlowSuccess,
-  bookingFlowBookingId,
-  setBookingSessionType,
-  goBookingStep,
-  fetchBookingFlowSlots,
-  selectBookingFlowTime,
-  submitBookingFlow,
-  retryBookingPayment,
 } = usePatientDashboard()
 const { isHoliday } = useHolidays()
 const { toast } = useToast()
@@ -81,10 +60,6 @@ const knownAvailable = ref<Set<string>>(new Set())
 const todayDate = new Date()
 const miniYear = ref(todayDate.getFullYear())
 const miniMonth = ref(todayDate.getMonth())
-
-// Booking flow mini calendar month
-const flowYear = ref(todayDate.getFullYear())
-const flowMonth = ref(todayDate.getMonth())
 
 // Detail panel state
 const detailAppt = ref<Appointment | null>(null)
@@ -115,7 +90,7 @@ function miniAria(cell: MiniCell): string {
   const parts = [label]
   const n = bookingsByDate.value.get(cell.dateStr) ?? 0
   if (n > 0) parts.push(n === 1 ? '1 booking' : `${n} bookings`)
-  if (cell.isAvailable) parts.push('available to book')
+  if (cell.isAvailable) parts.push('open times available')
   if (cell.isSelected) parts.push('selected')
   return parts.join(', ')
 }
@@ -128,16 +103,11 @@ function focusPanelButton(testid: string) {
 
 function onEscapeKey(e: KeyboardEvent) {
   if (e.key !== 'Escape') return
-  if (bookingFlowOpen.value) closeBookingFlow()
-  else if (detailAppt.value) closeDetail()
+  if (detailAppt.value) closeDetail()
 }
 
 watch(detailAppt, (v) => {
   if (v) focusPanelButton('detail-close')
-})
-
-watch(bookingFlowOpen, (v) => {
-  if (v) focusPanelButton('flow-close')
 })
 
 // ── helpers ──────────────────────────────────────────────
@@ -236,6 +206,7 @@ function formatShort(appt: Appointment): string {
 function statusLabel(status: string): string {
   if (status === 'CONFIRMED') return 'Confirmed'
   if (status === 'PENDING') return 'Pending'
+  if (status === 'IN_REVIEW') return 'Under review'
   return 'Cancelled'
 }
 
@@ -358,7 +329,7 @@ async function onDatesSet(info: DatesSetArg) {
   }
 }
 
-async function onDateClick(info: DateClickArg) {
+function onDateClick(info: DateClickArg) {
   const target = info.jsEvent?.target as HTMLElement | null
   if (target && typeof target.closest === 'function' && target.closest('.fc-event')) return
   if (info.date.getMonth() !== anchorDate.value.getMonth() || info.date.getFullYear() !== anchorDate.value.getFullYear()) return
@@ -368,10 +339,10 @@ async function onDateClick(info: DateClickArg) {
     toast({ title: 'Clinic closed for a public holiday', variant: 'info' })
     return
   }
+  // The calendar is for viewing existing sessions only. A day click may anchor
+  // the current view, but it never starts a booking or preselects a date for one.
   anchorDate.value = info.date
   closeDetail()
-  // /book is the single canonical booking experience.
-  await navigateTo(`/book?date=${encodeURIComponent(dateStr)}`)
 }
 
 function onEventClick(info: EventClickArg) {
@@ -542,7 +513,6 @@ function openDetail(appt: Appointment) {
   cancelConfirm.value = false
   rsOpen.value = false
   rsError.value = null
-  if (bookingFlowOpen.value) closeBookingFlow()
 }
 
 function closeDetail() {
@@ -627,78 +597,12 @@ async function confirmCancel() {
   }
 }
 
-// ── booking flow panel ───────────────────────────────────
-
-async function bookSlot(dateStr: string, time?: string) {
-  closeDetail()
-  const query = new URLSearchParams({ date: dateStr })
-  if (time) query.set('time', time)
-  await navigateTo(`/book?${query.toString()}`)
-}
+// ── booking entry point ────────────────────────────────────
 
 async function openNewBooking() {
   closeDetail()
-  const date = toISODate(anchorDate.value) >= todayStr() ? toISODate(anchorDate.value) : todayStr()
-  await navigateTo(`/book?date=${encodeURIComponent(date)}`)
-}
-
-const flowMonthLabel = computed(
-  () => new Date(flowYear.value, flowMonth.value, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }),
-)
-const flowCells = computed(() =>
-  buildMonthCells(flowYear.value, flowMonth.value, bookingFlowDate.value ?? '', false),
-)
-
-function flowNav(dir: number) {
-  const d = new Date(flowYear.value, flowMonth.value + dir, 1)
-  flowYear.value = d.getFullYear()
-  flowMonth.value = d.getMonth()
-  void loadMonthDates(d.getMonth() + 1, d.getFullYear())
-}
-
-async function selectFlowDate(dateStr: string) {
-  if (isPastStr(dateStr)) return
-  if (!knownAvailable.value.has(dateStr) && !bookingFlowSlots.value.length) {
-    // Still allow selecting — the slot fetch will confirm availability.
-  }
-  await fetchBookingFlowSlots(dateStr)
-}
-
-const flowSelectedSlot = computed(
-  () => bookingFlowSlots.value.find((s) => s.startTime === bookingFlowTime.value) ?? null,
-)
-
-function flowEndTime(): string {
-  if (flowSelectedSlot.value) return flowSelectedSlot.value.endTime
-  if (!bookingFlowTime.value) return ''
-  const [h, m] = bookingFlowTime.value.split(':').map((v) => parseInt(v, 10))
-  const end = (h || 0) * 60 + (m || 0) + 60
-  return `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`
-}
-
-function flowDuration(): number {
-  return flowSelectedSlot.value?.sessionDuration ?? 60
-}
-
-async function submitFlow() {
-  const result = await submitBookingFlow()
-  if (!result) return
-  if (result.sessionType === 'IN_CLINIC') {
-    // Success state renders inside the panel from bookingFlowSuccess.
-    calendarKey.value += 1
-  }
-}
-
-async function retryFlowPayment() {
-  if (!bookingFlowBookingId.value) return
-  await retryBookingPayment(bookingFlowBookingId.value)
-}
-
-function viewAppointments() {
-  closeBookingFlow()
-  void fetchAllBookings().then(() => {
-    calendarKey.value += 1
-  })
+  // The wizard always starts at doctor selection; no calendar date is carried over.
+  await navigateTo('/book')
 }
 
 // Month view "+N more" click behavior
@@ -993,33 +897,10 @@ onBeforeUnmount(() => {
             </span>
             <span class="inline-flex items-center gap-1.5">
               <span class="inline-flex size-3.5 items-center justify-center rounded-full border border-primary/50 text-[10px] leading-none text-primary font-bold">+</span>
-              <span>Available — click to book</span>
+              <span>Open times available</span>
             </span>
           </div>
 
-            <!-- Available slot strip for week / day views -->
-            <div v-if="currentView !== 'dayGridMonth'" class="mt-4 rounded-2xl border border-dashed border-primary/40 bg-card p-4" data-testid="day-slots-strip">
-              <p class="text-sm font-medium text-foreground">
-                {{ currentView === 'timeGridDay' ? 'Available slots on this day' : `Available slots on ${formatDateLabel(toISODate(anchorDate))}` }}
-              </p>
-              <div v-if="availableSlots.length > 0" class="mt-3 flex flex-col gap-2">
-                <button
-                  v-for="slot in availableSlots"
-                  :key="slot.startTime"
-                  type="button"
-                  class="slot-row flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-dashed border-primary/40 px-4 py-2.5 text-sm text-foreground transition-colors duration-150 ease-out hover:bg-secondary"
-                  :data-testid="`day-slot-${slot.startTime}`"
-                  @click="bookSlot(toISODate(anchorDate), slot.startTime)"
-                >
-                  <span class="inline-flex items-center gap-2">
-                    <Plus class="size-4 text-primary" aria-hidden="true" />
-                    {{ formatTime(slot.startTime) }} – {{ formatTime(slot.endTime) }}
-                  </span>
-                  <span class="text-xs text-muted-foreground">Available — Book this slot</span>
-                </button>
-              </div>
-              <p v-else class="mt-2 text-sm text-muted-foreground">No open times on this day. Try another date.</p>
-            </div>
         </Card>
       </section>
     </div>
@@ -1245,234 +1126,6 @@ onBeforeUnmount(() => {
       </Transition>
     </Teleport>
 
-    <!-- ── Right panel: booking flow ───────────────────── -->
-    <Teleport to="body">
-      <Transition name="sheet">
-        <div v-if="bookingFlowOpen" class="fixed inset-0 z-50" data-testid="booking-flow">
-          <div class="backdrop absolute inset-0 bg-black/30" @click="closeBookingFlow"></div>
-          <div
-            class="sheet absolute overscroll-contain overflow-y-auto bg-card shadow-strong inset-x-0 bottom-0 max-h-[92vh] rounded-t-[20px] p-5 sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-0 sm:h-full sm:max-h-none sm:w-[380px] sm:rounded-none sm:p-6"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Book a session"
-          >
-            <div class="sticky top-0 z-10 -mt-1 bg-card/95 pb-3 pt-1 backdrop-blur-sm">
-              <div class="flex items-start justify-between gap-2">
-                <h2 class="text-balance text-lg font-semibold text-foreground">Book a Session</h2>
-                <Button variant="ghost" size="sm" aria-label="Close booking" data-testid="flow-close" @click="closeBookingFlow">
-                  <X class="size-5" aria-hidden="true" />
-                </Button>
-              </div>
-              <div v-if="!bookingFlowSuccess" class="mt-2" data-testid="flow-progress">
-                <p class="text-xs text-muted-foreground" aria-live="polite">Step {{ bookingStep }} of 3</p>
-                <div class="mt-1.5 flex gap-1.5" aria-hidden="true">
-                  <span
-                    v-for="s in 3"
-                    :key="s"
-                    class="h-1.5 flex-1 rounded-full transition-colors duration-200"
-                    :class="s <= bookingStep ? 'bg-primary' : 'bg-secondary'"
-                  ></span>
-                </div>
-              </div>
-            </div>
-
-            <!-- Success state (in-clinic / pending) -->
-            <div v-if="bookingFlowSuccess" class="flex flex-col items-center py-6 text-center" aria-live="polite" data-testid="flow-success">
-            <CheckCircle2 class="size-12 text-green-600" aria-hidden="true" />
-            <h3 class="mt-4 text-lg font-semibold text-foreground">Booking Requested</h3>
-            <p class="mt-2 text-sm text-muted-foreground">
-              Your {{ bookingSessionType === 'IN_CLINIC' ? 'in-clinic visit' : 'session' }} has been requested for
-              {{ bookingFlowDate ? formatDateLabel(bookingFlowDate) : '' }}
-              {{ bookingFlowTime ? `at ${formatTime(bookingFlowTime)}` : '' }}.
-            </p>
-            <p class="mt-2 text-sm text-muted-foreground">
-              Our team will review and confirm your booking shortly.
-              You will receive a confirmation email once a doctor is assigned.
-            </p>
-            <Button class="mt-6 w-full" data-testid="flow-view-appointments" @click="viewAppointments">
-              View My Appointments
-            </Button>
-          </div>
-
-          <!-- Step 1: session type -->
-          <div v-else-if="bookingStep === 1" data-testid="flow-step-1">
-            <p class="text-sm font-medium text-foreground">How would you like to meet?</p>
-            <p class="mt-0.5 text-xs text-muted-foreground">Choose the format that works best for your schedule.</p>
-            <div class="mt-4 grid grid-cols-1 gap-3">
-              <button
-                type="button"
-                class="type-card rounded-2xl border-2 p-4 text-left transition-[border-color,background-color] duration-150 ease-out"
-                :class="bookingSessionType === 'ONLINE' ? 'border-primary bg-primary/5 shadow-soft ring-1 ring-primary/20' : 'border-border hover:border-primary/40'"
-                :aria-pressed="bookingSessionType === 'ONLINE'"
-                data-testid="flow-type-online"
-                @click="setBookingSessionType('ONLINE')"
-              >
-                <div class="flex items-start gap-3.5">
-                  <div class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                    <Video class="size-5 text-primary" aria-hidden="true" />
-                  </div>
-                  <div class="min-w-0 flex-1">
-                    <p class="text-sm font-semibold text-foreground">Online Session</p>
-                    <p class="mt-1 text-xs text-muted-foreground leading-relaxed">Video call, online payment required</p>
-                  </div>
-                </div>
-              </button>
-              <button
-                type="button"
-                class="type-card rounded-2xl border-2 p-4 text-left transition-[border-color,background-color] duration-150 ease-out"
-                :class="bookingSessionType === 'IN_CLINIC' ? 'border-primary bg-primary/5 shadow-soft ring-1 ring-primary/20' : 'border-border hover:border-primary/40'"
-                :aria-pressed="bookingSessionType === 'IN_CLINIC'"
-                data-testid="flow-type-inclinic"
-                @click="setBookingSessionType('IN_CLINIC')"
-              >
-                <div class="flex items-start gap-3.5">
-                  <div class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                    <Stethoscope class="size-5 text-primary" aria-hidden="true" />
-                  </div>
-                  <div class="min-w-0 flex-1">
-                    <p class="text-sm font-semibold text-foreground">In-Clinic Visit</p>
-                    <p class="mt-1 text-xs text-muted-foreground leading-relaxed">Visit in person, cash payment at clinic</p>
-                  </div>
-                </div>
-              </button>
-            </div>
-            <div class="sticky bottom-0 -mb-1 mt-6 flex justify-end bg-card/95 py-3 backdrop-blur-sm">
-              <Button data-testid="flow-next-1" class="px-7" @click="goBookingStep(2)">Next</Button>
-            </div>
-          </div>
-
-          <!-- Step 2: date and time -->
-          <div v-else-if="bookingStep === 2" data-testid="flow-step-2">
-            <p class="text-sm font-medium text-foreground">Select a date and time</p>
-            <div class="mt-3 flex items-center justify-between">
-              <Button variant="ghost" size="sm" aria-label="Previous month" @click="flowNav(-1)">
-                <ChevronLeft class="size-4" aria-hidden="true" />
-              </Button>
-              <p class="text-sm font-semibold text-foreground">{{ flowMonthLabel }}</p>
-              <Button variant="ghost" size="sm" aria-label="Next month" @click="flowNav(1)">
-                <ChevronRight class="size-4" aria-hidden="true" />
-              </Button>
-            </div>
-            <div class="mt-1 grid grid-cols-7 text-center text-xs text-muted-foreground">
-              <span v-for="d in miniWeekdays" :key="d" class="py-1">{{ d }}</span>
-            </div>
-            <div class="grid grid-cols-7 gap-0.5 text-center">
-              <button
-                v-for="cell in flowCells"
-                :key="cell.dateStr"
-                type="button"
-                :disabled="isPastStr(cell.dateStr) || !cell.isCurrentMonth"
-                class="flow-day flex min-h-10 flex-col items-center justify-center rounded-xl px-1 py-1 text-sm transition-colors duration-150 ease-out disabled:cursor-not-allowed"
-                :class="[
-                  cell.dateStr === bookingFlowDate ? 'bg-primary/10 font-semibold text-primary' : 'text-foreground',
-                  cell.isAvailable && cell.isCurrentMonth ? 'ring-1 ring-primary/40' : '',
-                  isPastStr(cell.dateStr) ? 'bg-white/[0.02]' : (!isPastStr(cell.dateStr) && cell.isCurrentMonth ? 'hover:bg-secondary' : ''),
-                ]"
-                :aria-label="miniAria(cell)"
-                :aria-pressed="cell.dateStr === bookingFlowDate"
-                :data-testid="`flow-day-${cell.dateStr}`"
-                @click="selectFlowDate(cell.dateStr)"
-              >
-                {{ cell.dayNum }}
-              </button>
-            </div>
-
-            <div class="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-              <span class="inline-block size-3 rounded-md ring-1 ring-primary/40"></span>
-              Days with open times
-            </div>
-
-            <div v-if="bookingFlowDate" class="mt-4">
-              <p class="text-sm text-muted-foreground">
-                Available times on {{ formatDateLabel(bookingFlowDate) }}:
-              </p>
-              <div v-if="bookingFlowLoading" class="mt-2 grid gap-2">
-                <Skeleton v-for="i in 3" :key="i" class="h-10 w-full" />
-              </div>
-              <div v-else-if="bookingFlowSlots.length > 0" class="mt-2 flex flex-wrap gap-2">
-                <Button
-                  v-for="slot in bookingFlowSlots"
-                  :key="slot.startTime"
-                  :variant="bookingFlowTime === slot.startTime ? 'default' : 'outline'"
-                  size="sm"
-                  class="min-h-11"
-                  :aria-pressed="bookingFlowTime === slot.startTime"
-                  :data-testid="`flow-slot-${slot.startTime}`"
-                  @click="selectBookingFlowTime(slot.startTime)"
-                >
-                  {{ formatTime(slot.startTime) }}
-                </Button>
-              </div>
-              <p v-else class="mt-2 text-sm text-muted-foreground">No open times on this day. Try another date.</p>
-            </div>
-
-            <p v-if="bookingFlowError" class="mt-3 text-sm text-destructive" aria-live="polite" data-testid="flow-error">{{ bookingFlowError }}</p>
-            <div class="sticky bottom-0 -mb-1 mt-6 flex justify-between bg-card/95 py-3 backdrop-blur-sm">
-              <Button variant="ghost" data-testid="flow-back-2" @click="goBookingStep(1)">Back</Button>
-              <Button :disabled="!bookingFlowTime" data-testid="flow-next-2" @click="goBookingStep(3)">Next</Button>
-            </div>
-          </div>
-
-          <!-- Step 3: review -->
-          <div v-else data-testid="flow-step-3">
-            <p class="text-sm font-semibold text-foreground">Review your booking</p>
-            <p class="mt-0.5 text-xs text-muted-foreground">Confirm your appointment information below.</p>
-            <div class="mt-3.5 divide-y divide-border/60 rounded-2xl border border-border/80 bg-muted/20 p-4 text-sm">
-              <p class="flex justify-between gap-2 py-2 first:pt-0">
-                <span class="text-xs text-muted-foreground">Session Type:</span>
-                <span class="font-semibold text-foreground">{{ bookingSessionType === 'IN_CLINIC' ? 'In-Clinic' : 'Online' }}</span>
-              </p>
-              <p class="flex justify-between gap-2 py-2">
-                <span class="text-xs text-muted-foreground">Date:</span>
-                <span class="font-medium text-foreground">{{ bookingFlowDate ? formatDateLabel(bookingFlowDate) : '' }}</span>
-              </p>
-              <p class="flex justify-between gap-2 py-2">
-                <span class="text-xs text-muted-foreground">Time:</span>
-                <span class="font-medium tabular-nums text-foreground">
-                  {{ bookingFlowTime ? `${formatTime(bookingFlowTime)} – ${formatTime(flowEndTime())}` : '' }}
-                </span>
-              </p>
-              <p class="flex justify-between gap-2 py-2">
-                <span class="text-xs text-muted-foreground">Duration:</span>
-                <span class="font-medium tabular-nums text-foreground">{{ flowDuration() }} minutes</span>
-              </p>
-              <p class="flex justify-between gap-2 py-2 last:pb-0">
-                <span class="text-xs text-muted-foreground">Payment:</span>
-                <span class="font-semibold text-primary">
-                  {{ bookingSessionType === 'IN_CLINIC' ? 'Cash at clinic' : 'Pay online' }}
-                </span>
-              </p>
-            </div>
-            <div class="mt-3.5 flex items-start gap-2.5 rounded-xl border border-border/70 bg-card p-3 text-xs text-muted-foreground">
-              <ShieldCheck class="size-4 shrink-0 text-primary mt-0.5" aria-hidden="true" />
-              <p>
-                <strong class="font-medium text-foreground">Note:</strong> Your booking will be reviewed by our team.
-                You will receive a confirmation once a doctor is assigned.
-              </p>
-            </div>
-            <p v-if="bookingFlowError" class="mt-3 text-sm text-destructive" aria-live="polite" data-testid="flow-error">
-              {{ bookingFlowError }}
-              <button
-                v-if="bookingFlowBookingId && bookingSessionType === 'ONLINE'"
-                type="button"
-                class="ml-1 underline"
-                data-testid="flow-retry-payment"
-                @click="retryFlowPayment"
-              >
-                Retry payment
-              </button>
-            </p>
-            <div class="sticky bottom-0 -mb-1 mt-6 flex justify-between bg-card/95 py-3 backdrop-blur-sm">
-              <Button variant="ghost" data-testid="flow-back-3" @click="goBookingStep(2)">Back</Button>
-              <Button :disabled="bookingFlowLoading" data-testid="flow-confirm" @click="submitFlow">
-                {{ bookingFlowLoading ? 'Processing…' : bookingSessionType === 'IN_CLINIC' ? 'Request Booking' : 'Confirm & Pay' }}
-              </Button>
-            </div>
-          </div>
-          </div>
-        </div>
-      </Transition>
-    </Teleport>
   </div>
 </template>
 
@@ -1521,9 +1174,6 @@ input[type='date'] {
 
 /* Visible magenta focus rings on native controls (shadcn Button has its own). */
 .mini-day:focus-visible,
-.flow-day:focus-visible,
-.type-card:focus-visible,
-.slot-row:focus-visible,
 input[type='date']:focus-visible {
   outline: 2px solid #e91e8c;
   outline-offset: 2px;
@@ -1666,9 +1316,6 @@ input[type='date']:focus-visible {
 .fc-past .fc-daygrid-day-frame {
   background-color: rgba(255, 255, 255, 0.02) !important;
 }
-.fc-can-book .fc-daygrid-day-frame {
-  cursor: pointer;
-}
 .fc-can-book .fc-daygrid-day-top {
   position: relative;
 }
@@ -1697,9 +1344,6 @@ input[type='date']:focus-visible {
   font-variant-numeric: tabular-nums;
   padding: 1px 4px;
   border-radius: 6px;
-}
-.slot-row {
-  font-variant-numeric: tabular-nums;
 }
 @media (max-width: 640px) {
   .fc .fc-daygrid-day-number {

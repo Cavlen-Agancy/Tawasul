@@ -1,6 +1,6 @@
-import { defineEventHandler, readBody, readRawBody, getHeader, getQuery, createError, type H3Event } from 'h3'
+import { defineEventHandler, readBody, readRawBody, getHeader, createError, type H3Event } from 'h3'
 import crypto from 'node:crypto'
-import { getServerRuntimeConfig } from '~/server/utils/runtime'
+import { getActivePaymentConfig } from '~/server/utils/payment-config'
 import { handleSuccessfulPayment, handleFailedPayment } from '~/server/utils/booking-status'
 
 /**
@@ -14,13 +14,11 @@ import { handleSuccessfulPayment, handleFailedPayment } from '~/server/utils/boo
  * logged separately so the gateway doesn't retry-spam a transient failure.
  */
 export default defineEventHandler(async (event) => {
-  const config = getServerRuntimeConfig()
-  const gateway = config?.paymentGateway ?? process.env.PAYMENT_GATEWAY ?? 'paymob'
-
-  if (gateway === 'stripe') {
-    return handleStripeWebhook(event)
+  const active = await getActivePaymentConfig()
+  if (active.provider === 'stripe') {
+    return handleStripeWebhook(event, active.verifySecret)
   }
-  return handlePaymobWebhook(event)
+  return handlePaymobWebhook(event, active.verifySecret)
 })
 
 async function rawBodyString(event: H3Event): Promise<{ raw: string; body: Record<string, unknown> } | null> {
@@ -37,9 +35,7 @@ async function rawBodyString(event: H3Event): Promise<{ raw: string; body: Recor
   return { raw: JSON.stringify(body), body }
 }
 
-async function handlePaymobWebhook(event: H3Event): Promise<{ message: string }> {
-  const config = getServerRuntimeConfig()
-  const hmacSecret = config?.paymobHmacSecret ?? process.env.PAYMOB_HMAC_SECRET
+async function handlePaymobWebhook(event: H3Event, hmacSecret: string): Promise<{ message: string }> {
   if (!hmacSecret) {
     throw createError({ statusCode: 400, message: 'Invalid signature' })
   }
@@ -49,8 +45,9 @@ async function handlePaymobWebhook(event: H3Event): Promise<{ message: string }>
     throw createError({ statusCode: 400, message: 'Invalid signature' })
   }
 
+  // Signatures are accepted only from the documented header location. Query
+  // strings leak secrets through logs and referrers and are never trusted.
   const providedHmac = getHeader(event, 'x-hmac') ?? getHeader(event, 'hmac')
-    ?? (typeof getQuery(event).hmac === 'string' ? String(getQuery(event).hmac) : '')
   if (!providedHmac) {
     throw createError({ statusCode: 400, message: 'Invalid signature' })
   }
@@ -87,9 +84,7 @@ async function handlePaymobWebhook(event: H3Event): Promise<{ message: string }>
   return { message: 'Webhook received' }
 }
 
-async function handleStripeWebhook(event: H3Event): Promise<{ message: string }> {
-  const config = getServerRuntimeConfig()
-  const webhookSecret = config?.stripeWebhookSecret ?? process.env.STRIPE_WEBHOOK_SECRET
+async function handleStripeWebhook(event: H3Event, webhookSecret: string): Promise<{ message: string }> {
   if (!webhookSecret) {
     throw createError({ statusCode: 400, message: 'Invalid signature' })
   }

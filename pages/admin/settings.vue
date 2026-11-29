@@ -45,6 +45,8 @@ const {
   settings,
   fetchSettings,
   updateSettings,
+  fetchPaymentGateway,
+  updatePaymentGateway,
   fetchSessionJoinMode,
   updateSessionJoinMode,
 } = useAdminDashboard()
@@ -56,7 +58,25 @@ const activeTab = ref('schedule')
 const platformForm = ref({ platformName: '', contactEmail: '', contactPhone: '', whatsappNumber: '' })
 const pricingForm = ref({ sessionPricePerHour: 0, defaultSessionDuration: 60 })
 const hoursForm = ref({ defaultWorkingStart: '09:00', defaultWorkingEnd: '17:00' })
-const gatewayForm = ref({ paymentGateway: 'paymob', paymentGatewayKey: '', paymentGatewaySecret: '' })
+type GatewayForm = {
+  provider: 'paymob' | 'stripe'
+  mode: 'TEST' | 'LIVE'
+  apiKey: string
+  webhookSecret: string
+  integrationId: string
+  confirmLive: boolean
+  clearSecrets: boolean
+}
+const gatewayForm = ref<GatewayForm>({
+  provider: 'paymob', mode: 'TEST', apiKey: '', webhookSecret: '', integrationId: '', confirmLive: false, clearSecrets: false,
+})
+const gatewayStatus = ref<{
+  source: 'database' | 'environment'
+  version: number
+  apiKeyConfigured: boolean
+  verifySecretConfigured: boolean
+  integrationIdConfigured: boolean
+} | null>(null)
 const sessionModeForm = ref<{ sessionJoinMode: 'PRODUCTION' | 'TEST' }>({ sessionJoinMode: 'PRODUCTION' })
 const updateKeys = ref(false)
 const showSecret = ref(false)
@@ -78,10 +98,48 @@ function fillSettingsForms() {
     defaultWorkingStart: settings.value.defaultWorkingStart ?? '09:00',
     defaultWorkingEnd: settings.value.defaultWorkingEnd ?? '17:00',
   }
-  gatewayForm.value = {
-    paymentGateway: settings.value.paymentGateway ?? 'paymob',
-    paymentGatewayKey: settings.value.paymentGatewayKey ?? '',
-    paymentGatewaySecret: settings.value.paymentGatewaySecret ?? '',
+}
+
+async function loadGateway() {
+  if (!isAdmin.value) return
+  const status = await fetchPaymentGateway()
+  if (!status) return
+  gatewayStatus.value = status
+  gatewayForm.value.provider = status.provider
+  gatewayForm.value.mode = status.mode
+}
+
+async function saveGateway() {
+  savingSection.value = 'gateway'
+  try {
+    const payload: Record<string, unknown> = {
+      provider: gatewayForm.value.provider,
+      mode: gatewayForm.value.mode,
+    }
+    if (gatewayForm.value.apiKey) payload.apiKey = gatewayForm.value.apiKey
+    if (gatewayForm.value.webhookSecret) payload.webhookSecret = gatewayForm.value.webhookSecret
+    if (gatewayForm.value.integrationId) payload.integrationId = gatewayForm.value.integrationId
+    if (gatewayForm.value.clearSecrets) payload.clearSecrets = true
+    if (gatewayForm.value.confirmLive) payload.confirmLive = true
+
+    const status = await updatePaymentGateway(payload)
+    if (status) {
+      gatewayStatus.value = status
+      gatewayForm.value.apiKey = ''
+      gatewayForm.value.webhookSecret = ''
+      gatewayForm.value.integrationId = ''
+      gatewayForm.value.clearSecrets = false
+      gatewayForm.value.confirmLive = false
+      updateKeys.value = false
+      toast({ title: 'Payment gateway saved', variant: 'success' })
+    }
+  } catch (e) {
+    toast({
+      title: (e as { data?: { message?: string } }).data?.message || 'Could not save payment gateway',
+      variant: 'destructive',
+    })
+  } finally {
+    savingSection.value = null
   }
 }
 
@@ -256,6 +314,7 @@ onMounted(() => {
     void fetchSessionJoinMode().then((mode) => {
       if (mode) sessionModeForm.value.sessionJoinMode = mode
     })
+    void loadGateway()
   }
 })
 </script>
@@ -1003,114 +1062,93 @@ onMounted(() => {
 
       <!-- 6. Payment Gateway Tab -->
       <TabsContent value="gateway" class="mt-6">
-        <div class="grid gap-6 lg:grid-cols-[1fr_360px]">
+        <Card v-if="!isAdmin" class="rounded-2xl border border-destructive/30 bg-destructive/5 p-6">
+          <p class="text-sm font-semibold text-destructive">Admin access required</p>
+          <p class="mt-1 text-xs text-muted-foreground">Only platform administrators may view or change payment gateway settings.</p>
+        </Card>
+        <div v-else class="grid gap-6 lg:grid-cols-[1fr_360px]">
           <Card class="rounded-2xl border border-border shadow-soft">
             <CardHeader class="border-b border-border/70 pb-4">
               <CardTitle class="text-base font-bold text-foreground">Payment Gateway Integration</CardTitle>
-              <CardDescription class="text-xs">
-                Select and configure your active payment processor credentials.
-              </CardDescription>
+              <CardDescription class="text-xs">Saved configuration is used by payment initiation and webhook verification.</CardDescription>
             </CardHeader>
-
-            <CardContent class="p-6 space-y-5">
-              <!-- Gateway selector -->
-              <div class="space-y-2">
-                <label class="block text-xs font-semibold text-foreground" for="gateway-select">
-                  Active Payment Processor
-                </label>
-                <select
-                  id="gateway-select"
-                  v-model="gatewayForm.paymentGateway"
-                  class="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-xs font-medium text-foreground outline-none focus:border-primary"
-                  data-testid="gateway-select"
-                >
-                  <option value="paymob">Paymob (Egypt & MENA cards, wallets)</option>
-                  <option value="stripe">Stripe (International cards)</option>
-                </select>
-              </div>
-
-              <!-- Security notice & Update Keys toggle -->
-              <div class="rounded-2xl border border-border/80 bg-muted/20 p-4 space-y-3">
-                <div class="flex items-center justify-between">
-                  <div class="flex items-center gap-2">
-                    <ShieldCheck class="size-4 text-emerald-600 dark:text-emerald-400" />
-                    <span class="text-xs font-bold text-foreground">API Credentials</span>
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    class="h-7 text-xs font-semibold"
-                    data-testid="update-keys-toggle"
-                    @click="updateKeys = !updateKeys"
-                  >
-                    {{ updateKeys ? 'Cancel Key Edit' : 'Update Keys' }}
-                  </Button>
+            <CardContent class="space-y-5 p-6">
+              <div class="grid gap-4 sm:grid-cols-2">
+                <div class="space-y-2">
+                  <label for="gateway-provider" class="block text-xs font-semibold">Active provider</label>
+                  <select id="gateway-provider" v-model="gatewayForm.provider" class="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-xs font-medium" data-testid="gateway-select">
+                    <option value="paymob">Paymob</option>
+                    <option value="stripe">Stripe Hosted Checkout</option>
+                  </select>
                 </div>
-                <p v-if="!updateKeys" class="text-[11px] text-muted-foreground">
-                  API keys and secrets are securely masked in the database. Toggle "Update Keys" to modify them.
-                </p>
-              </div>
-
-              <!-- Gateway Keys Inputs (Shown when updateKeys is true) -->
-              <div v-if="updateKeys" class="space-y-4 rounded-2xl border border-primary/20 bg-primary/5 p-4">
-                <div class="space-y-1.5">
-                  <label class="block text-xs font-semibold text-foreground" for="gateway-key">
-                    Gateway API Key *
-                  </label>
-                  <Input
-                    id="gateway-key"
-                    v-model="gatewayForm.paymentGatewayKey"
-                    placeholder="Enter new gateway key"
-                    data-testid="gateway-key"
-                  />
-                </div>
-
-                <div class="space-y-1.5">
-                  <div class="flex items-center justify-between">
-                    <label class="block text-xs font-semibold text-foreground" for="gateway-secret">
-                      Gateway Secret / Webhook Secret *
-                    </label>
-                    <button
-                      type="button"
-                      class="text-[11px] text-muted-foreground hover:text-foreground flex items-center gap-1"
-                      @click="showSecret = !showSecret"
-                    >
-                      <Eye v-if="!showSecret" class="size-3" />
-                      <EyeOff v-else class="size-3" />
-                      <span>{{ showSecret ? 'Hide' : 'Show' }}</span>
-                    </button>
-                  </div>
-                  <Input
-                    id="gateway-secret"
-                    v-model="gatewayForm.paymentGatewaySecret"
-                    :type="showSecret ? 'text' : 'password'"
-                    placeholder="Enter new gateway secret"
-                    data-testid="gateway-secret"
-                  />
+                <div class="space-y-2">
+                  <label for="gateway-mode" class="block text-xs font-semibold">Mode</label>
+                  <select id="gateway-mode" v-model="gatewayForm.mode" class="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-xs font-medium" data-testid="gateway-mode">
+                    <option value="TEST">TEST</option>
+                    <option value="LIVE">LIVE</option>
+                  </select>
                 </div>
               </div>
 
-              <div class="pt-2">
-                <Button
-                  class="gap-2 text-xs font-semibold shadow-xs"
-                  data-testid="save-gateway"
-                  :disabled="savingSection === 'gateway'"
-                  @click="saveSection('gateway', updateKeys ? { ...gatewayForm } : { paymentGateway: gatewayForm.paymentGateway })"
-                >
-                  <Save class="size-3.5" />
-                  {{ savingSection === 'gateway' ? 'Saving gateway…' : 'Save Gateway Settings' }}
+              <div class="rounded-xl border border-border bg-muted/30 p-4 text-xs text-muted-foreground">
+                <p>Active source: <strong class="text-foreground">{{ gatewayStatus?.source ?? 'loading' }}</strong> · config v{{ gatewayStatus?.version ?? 0 }}</p>
+                <p class="mt-1">API key: {{ gatewayStatus?.apiKeyConfigured ? 'configured' : 'missing' }} · Verification secret: {{ gatewayStatus?.verifySecretConfigured ? 'configured' : 'missing' }}<template v-if="gatewayForm.provider === 'paymob'"> · Integration ID: {{ gatewayStatus?.integrationIdConfigured ? 'configured' : 'missing' }}</template></p>
+                <p class="mt-1">Secret values are never returned by the API or shown here.</p>
+              </div>
+
+              <div
+                v-if="gatewayForm.mode === 'LIVE'"
+                class="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-xs text-destructive"
+                data-testid="live-mode-warning"
+              >
+                LIVE mode can charge real customers. Confirm explicitly before saving.
+              </div>
+
+              <div class="flex items-center justify-between rounded-xl border border-border p-4">
+                <span class="text-xs font-semibold">Update credentials</span>
+                <Button variant="outline" size="sm" data-testid="update-keys-toggle" @click="updateKeys = !updateKeys">
+                  {{ updateKeys ? 'Cancel' : 'Update' }}
                 </Button>
               </div>
+
+              <div v-if="updateKeys" class="space-y-4 rounded-xl border border-primary/20 bg-primary/5 p-4">
+                <div class="space-y-1.5">
+                  <label for="gateway-key" class="block text-xs font-semibold">
+                    {{ gatewayForm.provider === 'stripe' ? 'Stripe secret key (sk_test_ / sk_live_)' : 'Paymob API key' }}
+                  </label>
+                  <Input id="gateway-key" v-model="gatewayForm.apiKey" type="password" autocomplete="off" placeholder="Leave blank to keep existing" data-testid="gateway-key" />
+                </div>
+                <div v-if="gatewayForm.provider === 'paymob'" class="space-y-1.5">
+                  <label for="gateway-integration" class="block text-xs font-semibold">Paymob integration ID</label>
+                  <Input id="gateway-integration" v-model="gatewayForm.integrationId" autocomplete="off" placeholder="Leave blank to keep existing" data-testid="gateway-integration" />
+                </div>
+                <div class="space-y-1.5">
+                  <label for="gateway-secret" class="block text-xs font-semibold">
+                    {{ gatewayForm.provider === 'stripe' ? 'Stripe webhook signing secret' : 'Paymob HMAC secret' }}
+                  </label>
+                  <Input id="gateway-secret" v-model="gatewayForm.webhookSecret" type="password" autocomplete="off" placeholder="Leave blank to keep existing" data-testid="gateway-secret" />
+                </div>
+                <label class="flex items-center gap-2 text-xs text-muted-foreground">
+                  <input v-model="gatewayForm.clearSecrets" type="checkbox" data-testid="gateway-clear-secrets" />
+                  Remove stored credentials on save (explicit)
+                </label>
+                <label v-if="gatewayForm.mode === 'LIVE'" class="flex items-center gap-2 text-xs text-destructive">
+                  <input v-model="gatewayForm.confirmLive" type="checkbox" data-testid="gateway-confirm-live" />
+                  I explicitly confirm LIVE mode
+                </label>
+              </div>
+
+              <Button class="gap-2 text-xs font-semibold" data-testid="save-gateway" :disabled="savingSection === 'gateway'" @click="saveGateway">
+                <Save class="size-3.5" />
+                {{ savingSection === 'gateway' ? 'Saving…' : 'Save Gateway Configuration' }}
+              </Button>
             </CardContent>
           </Card>
-
-          <Card class="h-fit rounded-2xl border border-border bg-muted/20 p-5 shadow-soft space-y-3">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-              Security Compliance
-            </span>
-            <p class="text-xs text-muted-foreground leading-relaxed">
-              Payment credentials are never exposed to browser clients. Webhooks are cryptographically verified using HMAC signatures.
-            </p>
+          <Card class="h-fit rounded-2xl border border-border bg-muted/20 p-5 text-xs text-muted-foreground">
+            <p class="font-bold uppercase tracking-wider">Security notes</p>
+            <p class="mt-2">Stripe mode is validated against the key prefix (TEST: <code>sk_test_</code>, LIVE: <code>sk_live_</code>). Paymob mode is an explicit label; its callback contract is unchanged.</p>
+            <p class="mt-2">Stripe Hosted Checkout needs only the secret key and webhook signing secret; no publishable key or embedded Checkout is used.</p>
+            <p class="mt-2">Provider or mode changes are rejected while payments are pending. Secret rotation during an in-flight payment is not yet versioned.</p>
           </Card>
         </div>
       </TabsContent>

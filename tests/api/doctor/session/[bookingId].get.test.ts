@@ -1,10 +1,16 @@
-import { describe, expect, it, vi, afterAll } from 'vitest'
+import { describe, expect, it, vi, afterAll, beforeEach } from 'vitest'
 import jwt from 'jsonwebtoken'
 import handler from '~/modules/doctor/server/api/doctor/session/[bookingId].get'
 import { createApiEvent, expectApiError, createTestUser, deleteTestUser } from '../../helpers'
 import { createPatient, createBookedFixture, deletePatientBookingFixture } from '../../patient/helpers'
 import { createTestDoctor, deleteTestDoctor } from '../../booking/helpers'
 import { prisma } from '~/server/utils/prisma'
+
+const { modeRef } = vi.hoisted(() => ({ modeRef: { value: 'PRODUCTION' as 'PRODUCTION' | 'TEST' } }))
+vi.mock('~/server/utils/session-join-mode', async () => {
+  const { makeSessionModeMock } = await import('../../helpers/session-mode')
+  return makeSessionModeMock(modeRef)
+})
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0')
@@ -32,6 +38,8 @@ function decodeToken(token: string): { video?: Record<string, unknown> } {
 }
 
 describe('GET /api/doctor/session/:bookingId', () => {
+  beforeEach(() => { modeRef.value = 'PRODUCTION' })
+
   afterAll(() => {
     vi.restoreAllMocks()
   })

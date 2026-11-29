@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
   if (process.env.NODE_ENV === 'production') {
     throw createError({ statusCode: 404, message: 'Not found' })
   }
-  if (paymentGatewayConfigured()) {
+  if (await paymentGatewayConfigured()) {
     throw createError({ statusCode: 404, message: 'Not found' })
   }
 

@@ -63,12 +63,18 @@ function formatDateLabel(date: string): string {
         <CardHeader class="items-center p-0 pb-6 text-center">
           <CheckCircle2 class="h-14 w-14 text-primary" />
           <CardTitle class="text-2xl font-semibold tracking-tight">
-            {{ booking.status === 'CONFIRMED' ? 'Booking Confirmed' : 'Booking Request Received' }}
+            {{ booking.status === 'CONFIRMED'
+              ? 'Booking Confirmed'
+              : booking.status === 'IN_REVIEW'
+                ? 'Payment needs review'
+                : 'Booking Request Received' }}
           </CardTitle>
           <CardDescription class="mt-2 text-sm">
             {{ booking.status === 'CONFIRMED'
               ? 'Your payment was verified and your session is confirmed.'
-              : 'Your booking request has been received. Confirmation will appear here after payment verification.' }}
+              : booking.status === 'IN_REVIEW'
+                ? 'Your payment was received, but the appointment needs manual review. Our team will contact you.'
+                : 'Your booking request has been received. Confirmation will appear here after payment verification.' }}
           </CardDescription>
         </CardHeader>
         <CardContent class="p-0">

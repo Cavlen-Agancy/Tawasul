@@ -12,23 +12,18 @@ import { deleteTestAdminDoctor } from './helpers'
 const toDeleteUsers: string[] = []
 const toDeleteDoctors: string[] = []
 
-function staffContext(userId: string) {
-  return { user: { userId, email: 'staff@test.com', accountType: 'STAFF' } }
+function adminContext(userId: string) {
+  return { user: { userId, email: 'admin@test.com', accountType: 'ADMIN' } }
 }
 
-async function staffWithDoctosPerms(): Promise<string> {
-  const staff = await createTestUser({
+async function adminUser(): Promise<string> {
+  const admin = await createTestUser({
     emailVerified: true,
-    accountType: 'STAFF',
-    email: `adc-staff-${Date.now()}-${Math.random()}@test.com`,
-    permissions: [
-      { resource: 'DOCTORS', action: 'CREATE' },
-      { resource: 'DOCTORS', action: 'READ' },
-      { resource: 'DOCTORS', action: 'UPDATE' },
-    ],
+    accountType: 'ADMIN',
+    email: `adc-admin-${Date.now()}-${Math.random()}@test.com`,
   })
-  toDeleteUsers.push(staff.id)
-  return staff.id
+  toDeleteUsers.push(admin.id)
+  return admin.id
 }
 
 afterAll(async () => {
@@ -41,13 +36,13 @@ afterAll(async () => {
 
 describe('POST /api/admin/doctors', () => {
   it('creates a doctor and returns 201', async () => {
-    const staffId = await staffWithDoctosPerms()
+    const staffId = await adminUser()
     const email = `adc-dr-${Date.now()}@test.com`
     const res = await postHandler(createApiEvent({
       method: 'POST',
       url: '/api/admin/doctors',
       body: { name: 'Dr. New Doctor', email, specializations: ['Family'] },
-      context: staffContext(staffId),
+      context: adminContext(staffId),
     })) as { id: string; email: string; slug: string }
     expect(res.email).toBe(email)
     expect(res.slug.startsWith('dr-')).toBe(true)
@@ -56,13 +51,13 @@ describe('POST /api/admin/doctors', () => {
   })
 
   it('returns 400 if the email exists', async () => {
-    const staffId = await staffWithDoctosPerms()
+    const staffId = await adminUser()
     const email = `adc-dup-${Date.now()}@test.com`
     const first = await postHandler(createApiEvent({
       method: 'POST',
       url: '/api/admin/doctors',
       body: { name: 'Dr. Dup One', email },
-      context: staffContext(staffId),
+      context: adminContext(staffId),
     })) as { id: string }
     toDeleteDoctors.push(first.id)
     toDeleteUsers.push((await prisma.doctor.findUnique({ where: { id: first.id } }))!.userId)
@@ -71,7 +66,7 @@ describe('POST /api/admin/doctors', () => {
         method: 'POST',
         url: '/api/admin/doctors',
         body: { name: 'Dr. Dup Two', email },
-        context: staffContext(staffId),
+        context: adminContext(staffId),
       }))
       expect.unreachable('should have thrown')
     } catch (e) {
@@ -82,13 +77,13 @@ describe('POST /api/admin/doctors', () => {
 
 describe('GET /api/admin/doctors/:id', () => {
   it('returns the full profile with session counts', async () => {
-    const staffId = await staffWithDoctosPerms()
+    const staffId = await adminUser()
     const email = `adc-get-${Date.now()}@test.com`
     const created = await postHandler(createApiEvent({
       method: 'POST',
       url: '/api/admin/doctors',
       body: { name: 'Dr. Get Detail', email },
-      context: staffContext(staffId),
+      context: adminContext(staffId),
     })) as { id: string }
     toDeleteDoctors.push(created.id)
     toDeleteUsers.push((await prisma.doctor.findUnique({ where: { id: created.id } }))!.userId)
@@ -96,7 +91,7 @@ describe('GET /api/admin/doctors/:id', () => {
     const res = await getHandler(createApiEvent({
       method: 'GET',
       url: `/api/admin/doctors/${created.id}`,
-      context: { ...staffContext(staffId), params: { id: created.id } } as never,
+      context: { ...adminContext(staffId), params: { id: created.id } } as never,
     }) as never) as { email: string; sessionCountThisMonth: number; sessionCountAllTime: number; availability: unknown[] }
     expect(res.email).toBe(email)
     expect(res.sessionCountThisMonth).toBe(0)
@@ -107,13 +102,13 @@ describe('GET /api/admin/doctors/:id', () => {
 
 describe('PATCH /api/admin/doctors/:id', () => {
   it('updates bio and deactivates both Doctor and User records', async () => {
-    const staffId = await staffWithDoctosPerms()
+    const staffId = await adminUser()
     const email = `adc-patch-${Date.now()}@test.com`
     const created = await postHandler(createApiEvent({
       method: 'POST',
       url: '/api/admin/doctors',
       body: { name: 'Dr. Patch Me', email },
-      context: staffContext(staffId),
+      context: adminContext(staffId),
     })) as { id: string }
     toDeleteDoctors.push(created.id)
     const docRecord = await prisma.doctor.findUnique({ where: { id: created.id } })
@@ -123,7 +118,7 @@ describe('PATCH /api/admin/doctors/:id', () => {
       method: 'PATCH',
       url: `/api/admin/doctors/${created.id}`,
       body: { bio: 'Updated bio', isActive: false },
-      context: { ...staffContext(staffId), params: { id: created.id } } as never,
+      context: { ...adminContext(staffId), params: { id: created.id } } as never,
     }) as never) as { bio: string; isActive: boolean }
     expect(res.bio).toBe('Updated bio')
     expect(res.isActive).toBe(false)
@@ -134,13 +129,13 @@ describe('PATCH /api/admin/doctors/:id', () => {
   })
 
   it('reactivates both Doctor and User when isActive: true is sent', async () => {
-    const staffId = await staffWithDoctosPerms()
+    const staffId = await adminUser()
     const email = `adc-reactivate-${Date.now()}@test.com`
     const created = await postHandler(createApiEvent({
       method: 'POST',
       url: '/api/admin/doctors',
       body: { name: 'Dr. Reactivate Me', email },
-      context: staffContext(staffId),
+      context: adminContext(staffId),
     })) as { id: string }
     toDeleteDoctors.push(created.id)
     const docRecord = await prisma.doctor.findUnique({ where: { id: created.id } })
@@ -151,7 +146,7 @@ describe('PATCH /api/admin/doctors/:id', () => {
       method: 'PATCH',
       url: `/api/admin/doctors/${created.id}`,
       body: { isActive: false },
-      context: { ...staffContext(staffId), params: { id: created.id } } as never,
+      context: { ...adminContext(staffId), params: { id: created.id } } as never,
     }) as never)
 
     // Reactivate
@@ -159,7 +154,7 @@ describe('PATCH /api/admin/doctors/:id', () => {
       method: 'PATCH',
       url: `/api/admin/doctors/${created.id}`,
       body: { isActive: true },
-      context: { ...staffContext(staffId), params: { id: created.id } } as never,
+      context: { ...adminContext(staffId), params: { id: created.id } } as never,
     }) as never) as { isActive: boolean }
     expect(res.isActive).toBe(true)
 
@@ -168,13 +163,13 @@ describe('PATCH /api/admin/doctors/:id', () => {
   })
 
   it('does not modify User.isActive when isActive is omitted', async () => {
-    const staffId = await staffWithDoctosPerms()
+    const staffId = await adminUser()
     const email = `adc-omit-${Date.now()}@test.com`
     const created = await postHandler(createApiEvent({
       method: 'POST',
       url: '/api/admin/doctors',
       body: { name: 'Dr. Omit Test', email },
-      context: staffContext(staffId),
+      context: adminContext(staffId),
     })) as { id: string }
     toDeleteDoctors.push(created.id)
     const docRecord = await prisma.doctor.findUnique({ where: { id: created.id } })
@@ -184,7 +179,7 @@ describe('PATCH /api/admin/doctors/:id', () => {
       method: 'PATCH',
       url: `/api/admin/doctors/${created.id}`,
       body: { name: 'Dr. Renamed Doctor' },
-      context: { ...staffContext(staffId), params: { id: created.id } } as never,
+      context: { ...adminContext(staffId), params: { id: created.id } } as never,
     }) as never)
 
     const updatedUser = await prisma.user.findUnique({ where: { id: docRecord!.userId } })
@@ -195,13 +190,13 @@ describe('PATCH /api/admin/doctors/:id', () => {
 
 describe('POST /api/admin/doctors/:id/availability', () => {
   it('replaces availability', async () => {
-    const staffId = await staffWithDoctosPerms()
+    const staffId = await adminUser()
     const email = `adc-avail-${Date.now()}@test.com`
     const created = await postHandler(createApiEvent({
       method: 'POST',
       url: '/api/admin/doctors',
       body: { name: 'Dr. Avail Able', email },
-      context: staffContext(staffId),
+      context: adminContext(staffId),
     })) as { id: string }
     toDeleteDoctors.push(created.id)
     toDeleteUsers.push((await prisma.doctor.findUnique({ where: { id: created.id } }))!.userId)
@@ -210,7 +205,7 @@ describe('POST /api/admin/doctors/:id/availability', () => {
       method: 'POST',
       url: `/api/admin/doctors/${created.id}/availability`,
       body: { availability: [{ dayOfWeek: 1, startTime: '09:00', endTime: '12:00', sessionDuration: 60 }] },
-      context: { ...staffContext(staffId), params: { id: created.id } } as never,
+      context: { ...adminContext(staffId), params: { id: created.id } } as never,
     }) as never) as { success: boolean; availability: Array<{ dayOfWeek: number }> }
     expect(res.success).toBe(true)
     expect(res.availability).toHaveLength(1)
@@ -220,13 +215,13 @@ describe('POST /api/admin/doctors/:id/availability', () => {
 
 describe('doctor availability block/unblock', () => {
   it('blocks and unblocks a slot', async () => {
-    const staffId = await staffWithDoctosPerms()
+    const staffId = await adminUser()
     const email = `adc-block-${Date.now()}@test.com`
     const created = await postHandler(createApiEvent({
       method: 'POST',
       url: '/api/admin/doctors',
       body: { name: 'Dr. Block Test', email },
-      context: staffContext(staffId),
+      context: adminContext(staffId),
     })) as { id: string }
     toDeleteDoctors.push(created.id)
     toDeleteUsers.push((await prisma.doctor.findUnique({ where: { id: created.id } }))!.userId)
@@ -237,14 +232,14 @@ describe('doctor availability block/unblock', () => {
       method: 'POST',
       url: `/api/admin/doctors/${created.id}/availability/block`,
       body: { date: dateStr, startTime: '10:00', endTime: '11:00' },
-      context: { ...staffContext(staffId), params: { id: created.id } } as never,
+      context: { ...adminContext(staffId), params: { id: created.id } } as never,
     }) as never) as { blockedSlot: { id: string } }
     expect(blocked.blockedSlot.id).toBeTruthy()
 
     const removed = await unblockHandler(createApiEvent({
       method: 'DELETE',
       url: `/api/admin/doctors/${created.id}/availability/block/${blocked.blockedSlot.id}`,
-      context: { ...staffContext(staffId), params: { id: created.id, blockId: blocked.blockedSlot.id } } as never,
+      context: { ...adminContext(staffId), params: { id: created.id, blockId: blocked.blockedSlot.id } } as never,
     }) as never) as { success: boolean }
     expect(removed.success).toBe(true)
   })

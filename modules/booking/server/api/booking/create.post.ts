@@ -4,6 +4,7 @@ import { requireAuth } from '~/server/utils/auth'
 import { getAvailableSlots, parseDateUTC, timeToMinutes } from '~/server/utils/availability'
 import { createBookingSchema } from '~/server/utils/validation'
 import { sendEmail, bookingConfirmationTemplate } from '~/server/utils/email'
+import { bookingAmountCents, centsToMajorString } from '~/lib/doctor-pricing'
 
 /** Online holds are server-controlled; never accept a client-supplied duration. */
 function bookingHoldMinutes(): number {
@@ -39,13 +40,37 @@ export default defineEventHandler(async (event) => {
   }
 
   const settings = await prisma.settings.findUnique({ where: { id: 'singleton' } })
-  const currency = 'EGP'
-  const sessionPricePerHour = Number(settings?.sessionPricePerHour ?? 0)
+  const currency = doctor.currency || 'EGP'
 
-  const lockKey = `${doctorId}|${date}|${startTime}`
+  // Server-side idempotency: a patient retrying the same intent within the
+  // active hold window receives the original booking instead of creating a
+  // second booking/payment. Different patients and intents use different locks.
+  const intentKey = `${auth.userId}|${doctorId}|${date}|${startTime}|${sessionType}`
   const created = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${intentKey}), 0)`
+    const replay = await tx.booking.findFirst({
+      where: {
+        userId: auth.userId,
+        doctorId,
+        date: parseDateUTC(date),
+        startTime,
+        sessionType,
+        status: { not: 'CANCELLED' },
+        createdAt: { gte: new Date(Date.now() - bookingHoldMinutes() * 60 * 1000) },
+      },
+      include: { payment: true },
+      orderBy: { createdAt: 'desc' },
+    })
+    if (replay) {
+      return {
+        booking: replay,
+        amount: replay.payment ? Number(replay.payment.amount) : 0,
+        replayed: true,
+      }
+    }
+
     // Serialize only the same doctor/date/time, not the entire booking table.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}), 0)`
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${doctorId}|${date}|${startTime}`}), 0)`
 
     const availableSlots = await getAvailableSlots(date, doctorId)
     const slot = availableSlots.find((s) => s.startTime === startTime)
@@ -57,7 +82,8 @@ export default defineEventHandler(async (event) => {
     const endMinutes = startMinutes + slot.sessionDuration
     const endTime = `${String(Math.floor(endMinutes / 60)).padStart(2, '0')}:${String(endMinutes % 60).padStart(2, '0')}`
 
-    const amount = Math.round((slot.sessionDuration / 60) * sessionPricePerHour * 100) / 100
+    const amountCents = bookingAmountCents(doctor.consultationPriceCents, settings?.sessionPricePerHour ?? 0, slot.sessionDuration)
+    const amount = centsToMajorString(amountCents)
     const isInClinic = sessionType === 'IN_CLINIC'
 
     const booking = await tx.booking.create({
@@ -85,10 +111,10 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    return { booking, amount }
+    return { booking, amount, replayed: false }
   })
 
-  if (sessionType === 'IN_CLINIC') {
+  if (sessionType === 'IN_CLINIC' && !created.replayed) {
     await sendInClinicConfirmation({
       patientName: patient.name,
       patientEmail: patient.email,
@@ -105,7 +131,7 @@ export default defineEventHandler(async (event) => {
   return {
     bookingId: created.booking.id,
     doctorId,
-    amount: sessionType === 'IN_CLINIC' ? 0 : created.amount,
+    amount: sessionType === 'IN_CLINIC' ? 0 : Number(created.amount),
     currency,
     sessionType,
   }

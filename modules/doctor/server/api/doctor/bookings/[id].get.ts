@@ -20,7 +20,6 @@ export default defineEventHandler(async (event) => {
     where: { id },
     include: {
       user: { select: { name: true, email: true } },
-      payment: true,
     },
   })
 
@@ -42,6 +41,5 @@ export default defineEventHandler(async (event) => {
     service: booking.service,
     status: booking.status,
     sessionType: booking.sessionType,
-    paymentStatus: booking.payment?.status ?? null,
   }
 })

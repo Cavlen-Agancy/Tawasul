@@ -55,15 +55,18 @@ test.describe('Doctor-first booking', () => {
     }
   })
 
-  test('selecting a doctor reveals the session-type and time controls', async ({ page }) => {
+  test('selecting a doctor reveals only the date step', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await openBook(page)
 
     await expect(page.getByTestId('select-doctor-first')).toBeVisible()
     await page.locator('[data-testid^="doctor-card-"]').first().click()
-    await expect(page.getByTestId('select-doctor-first')).toHaveCount(0)
-    await expect(page.getByTestId('session-type-online')).toBeVisible()
-    await expect(page.getByTestId('session-type-in-clinic')).toBeVisible()
+    await page.getByTestId('wizard-next').click()
+    await expect(page.getByTestId('booking-step-2')).toBeVisible()
+    await expect(page.getByTestId('booking-progress')).toContainText('Step 2 of 5')
+    // Appointment type is a later step, not stacked under the calendar.
+    await expect(page.getByTestId('session-type-online')).toHaveCount(0)
+    await expect(page.getByTestId('doctors-grid')).toHaveCount(0)
   })
 
   test('tablet uses two columns and mobile uses one without overflow', async ({ page }) => {
@@ -86,14 +89,20 @@ test.describe('Doctor booking journey', () => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await openBook(page)
     await page.locator('[data-testid^="doctor-card-"]').first().click()
+    await page.getByTestId('wizard-next').click()
 
     const availableDay = page.locator('.fc-tawasul-available').first()
     await expect(availableDay).toBeVisible({ timeout: 30_000 })
     await availableDay.click()
+    await page.getByTestId('wizard-next').click()
 
     const slot = page.locator('[data-testid^="booking-slot-"]').first()
     await expect(slot).toBeVisible({ timeout: 30_000 })
     await slot.click()
+    await page.getByTestId('wizard-next').click()
+
+    await page.getByTestId('session-type-online').click()
+    await page.getByTestId('wizard-next').click()
 
     await expect(page.getByTestId('confirm-pay')).toBeVisible({ timeout: 20_000 })
     await page.getByTestId('confirm-pay').click()
@@ -106,15 +115,20 @@ test.describe('Doctor booking journey', () => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await openBook(page)
     await page.locator('[data-testid^="doctor-card-"]').first().click()
-    await page.getByTestId('session-type-in-clinic').click()
+    await page.getByTestId('wizard-next').click()
 
     const availableDay = page.locator('.fc-tawasul-available').first()
     await expect(availableDay).toBeVisible({ timeout: 30_000 })
     await availableDay.click()
+    await page.getByTestId('wizard-next').click()
 
     const slot = page.locator('[data-testid^="booking-slot-"]').first()
     await expect(slot).toBeVisible({ timeout: 30_000 })
     await slot.click()
+    await page.getByTestId('wizard-next').click()
+
+    await page.getByTestId('session-type-in-clinic').click()
+    await page.getByTestId('wizard-next').click()
 
     await expect(page.getByTestId('confirm-pay')).toBeVisible({ timeout: 20_000 })
     await page.getByTestId('confirm-pay').click()
@@ -130,15 +144,55 @@ test.describe('Doctor switching', () => {
     await openBook(page)
     const cards = page.locator('[data-testid^="doctor-card-"]')
     await cards.nth(0).click()
+    await page.getByTestId('wizard-next').click()
 
     const availableDay = page.locator('.fc-tawasul-available').first()
     await expect(availableDay).toBeVisible({ timeout: 30_000 })
     await availableDay.click()
+    await page.getByTestId('wizard-next').click()
     await expect(page.locator('[data-testid^="booking-slot-"]').first()).toBeVisible({ timeout: 30_000 })
-    await expect(page.getByText(/Available times on/)).toBeVisible()
 
+    // Back to the doctor step, then choose a different doctor.
+    await page.getByTestId('wizard-back').click()
+    await page.getByTestId('wizard-back').click()
     await cards.nth(1).click()
-    await expect(page.getByText(/Available times on/)).toHaveCount(0)
-    await expect(page.getByTestId('session-type-online')).toBeVisible()
+    await page.getByTestId('wizard-next').click()
+
+    await expect(page.getByTestId('booking-slot-09:00')).toHaveCount(0)
+    await expect(page.getByTestId('booking-step-2')).toBeVisible()
+    await expect(page.getByTestId('session-type-online')).toHaveCount(0)
+  })
+})
+
+test.describe('Booking date step', () => {
+  test('shows availability states, keeps the selection visible, and clears it on month change', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openBook(page)
+    await page.locator('[data-testid^="doctor-card-"]').first().click()
+    await page.getByTestId('wizard-next').click()
+
+    await expect(page.getByTestId('date-legend')).toBeVisible()
+    await expect(page.locator('.fc-daygrid-day.fc-tawasul-available').first()).toBeVisible({ timeout: 30_000 })
+    await expect(page.locator('.fc-daygrid-day.fc-tawasul-unavailable').first()).toBeVisible({ timeout: 30_000 })
+
+    const available = page.locator('.fc-daygrid-day.fc-tawasul-available')
+    const first = available.first()
+    const firstDate = await first.getAttribute('data-date')
+    await first.click()
+    await expect(first).toHaveClass(/fc-tawasul-selected/)
+    await expect(page.getByTestId('selected-date-summary')).toBeVisible()
+    await expect(page.getByTestId('selected-date-summary')).toContainText('Selected:')
+    await expect(page.locator('[data-testid^="booking-slot-"]').first()).toBeVisible({ timeout: 30_000 })
+
+    const second = page.locator('.fc-daygrid-day.fc-tawasul-available:not(.fc-tawasul-selected)').first()
+    const secondDate = await second.getAttribute('data-date')
+    await second.click()
+    await expect(second).toHaveClass(/fc-tawasul-selected/)
+    if (firstDate !== secondDate) await expect(first).not.toHaveClass(/fc-tawasul-selected/)
+    await expect(page.getByTestId('selected-date-summary')).toContainText('Selected:')
+
+    await page.getByTestId('calendar-next-month').click()
+    await expect(page.getByTestId('selected-date-summary')).toHaveCount(0)
+    await expect(page.getByTestId('wizard-next')).toBeDisabled()
   })
 })

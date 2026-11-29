@@ -124,6 +124,27 @@ describe('POST /api/booking/create', () => {
     }
   })
 
+  it('replays an identical retry without creating a second booking or payment', async () => {
+    const patient = await createTestUser({ emailVerified: true, email: `create-idem-${Date.now()}@test.com` })
+    toDeleteUsers.push(patient.id)
+    const dateStr = nextDateWithDayOfWeek(0)
+    const doctor = await doctorFor(dateStr)
+    const event = () => createApiEvent({
+      method: 'POST',
+      url: '/api/booking/create',
+      context: { user: { userId: patient.id, email: patient.email, accountType: 'PATIENT' } },
+      body: { doctorId: doctor.doctor.id, date: dateStr, startTime: '09:00', sessionType: 'ONLINE' },
+    })
+
+    const first = await handler(event()) as { bookingId: string }
+    const second = await handler(event()) as { bookingId: string }
+    toDeleteBookings.push(first.bookingId)
+
+    expect(second.bookingId).toBe(first.bookingId)
+    expect(await prisma.booking.count({ where: { userId: patient.id } })).toBe(1)
+    expect(await prisma.payment.count({ where: { bookingId: first.bookingId } })).toBe(1)
+  })
+
   it('returns 403 when authenticated as a doctor', async () => {
     const doctor = await createTestUser({ emailVerified: true, accountType: 'DOCTOR', email: `create-doctor-${Date.now()}@test.com` })
     toDeleteUsers.push(doctor.id)

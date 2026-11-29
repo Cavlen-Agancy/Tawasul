@@ -1,10 +1,10 @@
 import { defineEventHandler, readBody, getRouterParam, createError } from 'h3'
 import { prisma } from '~/server/utils/prisma'
-import { requirePermission } from '~/server/utils/permissions'
+import { requireAdmin } from '~/server/utils/auth'
 import { adminDoctorPatchSchema, validationMessage } from '~/server/utils/validation'
 
 export default defineEventHandler(async (event) => {
-  await requirePermission(event, 'DOCTORS', 'UPDATE')
+  requireAdmin(event)
 
   const id = getRouterParam(event, 'id')
   if (!id) {
@@ -22,29 +22,41 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Doctor not found' })
   }
 
-  const { name, phone, bio, specializations, isActive } = parsed.data
+  const { name, phone, bio, specializations, isActive, consultationPriceCents, currency, sessionDuration } = parsed.data
 
   const userUpdateData: { name?: string; phone?: string | null; isActive?: boolean } = {}
   if (name !== undefined) userUpdateData.name = name
   if (phone !== undefined) userUpdateData.phone = phone ? phone : null
   if (isActive !== undefined) userUpdateData.isActive = isActive
 
-  const doctorUpdateData: { isActive?: boolean; bio?: string | null; specializations?: string[] } = {}
+  const doctorUpdateData: {
+    isActive?: boolean
+    bio?: string | null
+    specializations?: string[]
+    consultationPriceCents?: number
+    currency?: string
+    sessionDuration?: number
+  } = {}
   if (isActive !== undefined) doctorUpdateData.isActive = isActive
   if (bio !== undefined) doctorUpdateData.bio = bio ? bio : null
   if (specializations !== undefined) doctorUpdateData.specializations = specializations
+  if (consultationPriceCents !== undefined) doctorUpdateData.consultationPriceCents = consultationPriceCents
+  if (currency !== undefined) doctorUpdateData.currency = currency
+  if (sessionDuration !== undefined) doctorUpdateData.sessionDuration = sessionDuration
 
-  const ops = []
-  if (Object.keys(userUpdateData).length > 0) {
-    ops.push(prisma.user.update({ where: { id: doctor.userId }, data: userUpdateData }))
-  }
-  if (Object.keys(doctorUpdateData).length > 0) {
-    ops.push(prisma.doctor.update({ where: { id }, data: doctorUpdateData }))
-  }
-
-  if (ops.length > 0) {
-    await prisma.$transaction(ops)
-  }
+  await prisma.$transaction(async (tx) => {
+    if (Object.keys(userUpdateData).length > 0) {
+      await tx.user.update({ where: { id: doctor.userId }, data: userUpdateData })
+    }
+    if (Object.keys(doctorUpdateData).length > 0) {
+      await tx.doctor.update({ where: { id }, data: doctorUpdateData })
+    }
+    // Availability drives slot generation; keep it aligned with the profile
+    // duration when an ADMIN explicitly changes it.
+    if (sessionDuration !== undefined) {
+      await tx.availability.updateMany({ where: { doctorId: id }, data: { sessionDuration } })
+    }
+  })
 
   const updated = await prisma.doctor.findUnique({
     where: { id },
@@ -65,6 +77,9 @@ export default defineEventHandler(async (event) => {
     phone: updated.user.phone,
     photo: updated.user.photo,
     bio: updated.bio,
+    consultationPriceCents: updated.consultationPriceCents,
+    currency: updated.currency,
+    sessionDuration: updated.sessionDuration,
     slug: updated.slug,
     specializations: updated.specializations,
     isActive: updated.isActive,

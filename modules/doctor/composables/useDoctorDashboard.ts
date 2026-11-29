@@ -19,6 +19,7 @@ export interface DoctorBooking {
   endTime: string
   service: string
   status: string
+  sessionType: 'ONLINE' | 'IN_CLINIC'
 }
 
 export function useDoctorDashboard() {

@@ -484,8 +484,8 @@ test.describe('Patient Dashboard', () => {
     await expect(page.getByTestId('booking-detail')).toHaveCount(0)
   })
 
-  // E4) Clicking a Friday opens the booking flow like any normal day
-  test('friday opens the booking flow like a normal day', async ({ page }) => {
+  // E4) Clicking a Friday only anchors the view; it never starts a booking
+  test('friday does not start a booking from the calendar', async ({ page }) => {
     await loginAs(page, patient.email, patient.password, '/dashboard/appointments')
     // Next Friday strictly after today. Skip forward while the day is a
     // holiday (not clickable).
@@ -510,13 +510,12 @@ test.describe('Patient Dashboard', () => {
     const cell = page.locator(`.fc-day[data-date="${fri}"]`)
     await expect(cell).toBeVisible({ timeout: 20_000 })
     await cell.locator('.fc-daygrid-day-top').click()
-    await expect(page.getByTestId('booking-flow')).toBeVisible({ timeout: 20_000 })
-    await expect(page.getByTestId('flow-step-1')).toBeVisible()
-    await page.getByTestId('flow-close').click()
+    await expect(page.getByTestId('booking-flow')).toHaveCount(0)
+    await expect(page).toHaveURL(/\/dashboard\/appointments/)
   })
 
-  // E4b) Saturday behaves like a normal weekday (booking flow opens)
-  test('saturday behaves like a normal weekday', async ({ page }) => {
+  // E4b) Saturday is viewable but does not start a booking from the calendar
+  test('saturday does not start a booking from the calendar', async ({ page }) => {
     await loginAs(page, patient.email, patient.password, '/dashboard/appointments')
     // Next Saturday strictly after today. The seed schedule covers Saturdays,
     // so free slots are expected. Skip forward while the day is a holiday.
@@ -541,11 +540,8 @@ test.describe('Patient Dashboard', () => {
     const cell = page.locator(`.fc-day[data-date="${sat}"]`)
     await expect(cell).toBeVisible({ timeout: 20_000 })
     await cell.locator('.fc-daygrid-day-top').click()
-    await expect(page.getByTestId('booking-flow')).toBeVisible({ timeout: 20_000 })
-    await page.getByTestId('flow-next-1').click()
-    await expect(page.getByTestId('flow-step-2')).toBeVisible({ timeout: 20_000 })
-    await expect(page.locator('[data-testid^="flow-slot-"]').first()).toBeVisible({ timeout: 20_000 })
-    await page.getByTestId('flow-close').click()
+    await expect(page.getByTestId('booking-flow')).toHaveCount(0)
+    await expect(page).toHaveURL(/\/dashboard\/appointments/)
   })
 
   // E5) Available days show a magenta "+" marker in the day cell
@@ -560,8 +556,8 @@ test.describe('Patient Dashboard', () => {
     expect(markerContent).toContain('+')
   })
 
-  // E6) A booked day renders its event chip and still offers remaining slots in the flow
-  test('booked day shows event chip plus remaining slots in flow', async ({ page }) => {
+  // E6) A booked day renders its event chip; clicking the day does not start a booking
+  test('booked day shows event chip without starting a booking', async ({ page }) => {
     await loginAs(page, patient.email, patient.password, '/dashboard/appointments')
     const date = ymd(daysFromNow(10))
     const [ty, tm] = date.split('-').map((v) => parseInt(v, 10))
@@ -570,48 +566,30 @@ test.describe('Patient Dashboard', () => {
     await expect(chip).toBeVisible({ timeout: 20_000 })
     const cell = page.locator(`.fc-day[data-date="${date}"]`)
     await cell.locator('.fc-daygrid-day-top').click()
-    await expect(page.getByTestId('booking-flow')).toBeVisible({ timeout: 20_000 })
-    await page.getByTestId('flow-next-1').click()
-    await expect(page.getByTestId('flow-step-2')).toBeVisible({ timeout: 20_000 })
-    await expect(page.locator('[data-testid^="flow-slot-"]').first()).toBeVisible({ timeout: 20_000 })
-    await page.getByTestId('flow-close').click()
+    await expect(page.getByTestId('booking-flow')).toHaveCount(0)
+    await expect(page).toHaveURL(/\/dashboard\/appointments/)
   })
 
-  // E7) Slots fetch failure shows an inline error and reselecting recovers
-  test('slots fetch failure shows inline error and reselecting recovers', async ({ page }) => {
+  // E7) The booking CTA is the only way to start a new booking
+  test('booking CTA opens the doctor step with no preselected date', async ({ page }) => {
+    await loginAs(page, patient.email, patient.password, '/dashboard/appointments')
+    const slotCell = page.locator('.fc-day.fc-can-book').first()
+    await expect(slotCell).toBeVisible({ timeout: 20_000 })
+    await slotCell.locator('.fc-daygrid-day-top').click()
+    await expect(page).toHaveURL(/\/dashboard\/appointments/)
+    await page.getByTestId('book-session').click()
+    await page.waitForURL('**/book', { timeout: 20_000 })
+    expect(new URL(page.url()).search).toBe('')
+    await expect(page.getByTestId('booking-step-1')).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByTestId('doctors-grid')).toBeVisible({ timeout: 20_000 })
+  })
+
+  test('legacy slots fetch failure is handled inside the wizard', async ({ page }) => {
     await loginAs(page, patient.email, patient.password, '/dashboard/appointments')
     await page.route('**/api/booking/available-slots*', (route) => route.abort())
-    // Next Wednesday strictly after today: no fixture bookings land on Wednesdays.
-    // Skip forward while the cell is a holiday (not clickable).
-    let wed = ''
-    for (let i = 0; i < 4; i++) {
-      wed = await page.evaluate((weeks: number) => {
-        const now = new Date()
-        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-        const d = new Date(today)
-        do { d.setDate(d.getDate() + 1) } while (d.getDay() !== 3 || d <= today)
-        d.setDate(d.getDate() + weeks * 7)
-        const p = (n: number) => String(n).padStart(2, '0')
-        return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
-      }, i)
-      const [wy, wm] = wed.split('-').map((v) => parseInt(v, 10))
-      await gotoMonth(page, wy, wm)
-      const cls = await page.locator(`.fc-day[data-date="${wed}"]`).getAttribute('class')
-      if (cls && !cls.includes('fc-holiday')) break
-    }
-    const [wy, wm] = wed.split('-').map((v) => parseInt(v, 10))
-    await gotoMonth(page, wy, wm)
-    const cell = page.locator(`.fc-day[data-date="${wed}"]`)
-    await cell.locator('.fc-daygrid-day-top').click()
-    await expect(page.getByTestId('booking-flow')).toBeVisible({ timeout: 20_000 })
-    await page.getByTestId('flow-next-1').click()
-    await expect(page.getByTestId('flow-step-2')).toBeVisible({ timeout: 20_000 })
-    await expect(page.getByTestId('flow-error')).toBeVisible({ timeout: 20_000 })
-    await page.unrouteAll({ behavior: 'wait' })
-    await page.getByTestId(`flow-day-${wed}`).click()
-    await expect(page.locator('[data-testid^="flow-slot-"]').first()).toBeVisible({ timeout: 20_000 })
-    await expect(page.getByTestId('flow-error')).toHaveCount(0)
-    await page.getByTestId('flow-close').click()
+    await page.getByTestId('book-session').click()
+    await page.waitForURL('**/book', { timeout: 20_000 })
+    await expect(page.getByTestId('booking-step-1')).toBeVisible({ timeout: 20_000 })
   })
 
   // F) Join button is active near session time and opens the session page
@@ -639,22 +617,18 @@ test.describe('Patient Dashboard', () => {
     await page.getByTestId('detail-close').click()
   })
 
-  // H) Clicking an available day opens the booking flow at step 1
-  test('available day opens the booking flow', async ({ page }) => {
+  // H) Available days are informational; only the CTA starts the wizard
+  test('available day never preselects a date in the booking wizard', async ({ page }) => {
     await loginAs(page, patient.email, patient.password, '/dashboard/appointments')
     const slotCell = page.locator('.fc-day.fc-can-book').first()
     await expect(slotCell).toBeVisible({ timeout: 20_000 })
-    const date = await slotCell.getAttribute('data-date')
-    expect(date).toBeTruthy()
     await slotCell.locator('.fc-daygrid-day-top').click()
-    await expect(page.getByTestId('booking-flow')).toBeVisible({ timeout: 20_000 })
-    await expect(page.getByTestId('flow-step-1')).toBeVisible()
-    await expect(page.getByTestId('flow-progress')).toContainText('Step 1 of 3')
-    await page.getByTestId('flow-next-1').click()
-    await expect(page.getByTestId('flow-step-2')).toBeVisible({ timeout: 20_000 })
-    await expect(page.getByTestId(`flow-day-${date}`)).toBeVisible()
-    await expect(page.locator('[data-testid^="flow-slot-"]').first()).toBeVisible({ timeout: 20_000 })
-    await page.getByTestId('flow-close').click()
+    await expect(page).toHaveURL(/\/dashboard\/appointments/)
+    await expect(page.getByTestId('booking-flow')).toHaveCount(0)
+    await page.getByTestId('book-session').click()
+    await page.waitForURL('**/book', { timeout: 20_000 })
+    expect(new URL(page.url()).search).toBe('')
+    await expect(page.getByTestId('booking-step-1')).toBeVisible({ timeout: 20_000 })
   })
 
   // H2) Sidebar mini calendar and upcoming sessions reflect bookings
@@ -677,7 +651,6 @@ test.describe('Patient Dashboard', () => {
     await expect(page.locator('.fc-daygrid-body')).toBeVisible({ timeout: 20_000 })
     await page.getByTestId('view-weekly').click()
     await expect(page.locator('.fc-timegrid')).toBeVisible({ timeout: 20_000 })
-    await expect(page.getByTestId('day-slots-strip')).toBeVisible()
     await page.getByTestId('view-daily').click()
     await expect(page.locator('.fc-timegrid')).toBeVisible({ timeout: 20_000 })
     await page.getByTestId('view-monthly').click()

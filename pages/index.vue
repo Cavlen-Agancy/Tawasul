@@ -627,6 +627,13 @@ const courses: TrainingCourse[] = [
       <div class="mb-6 text-center">
         <h2 class="text-2xl font-bold text-foreground">اختر طبيبك</h2>
         <p class="mt-2 text-sm text-muted-foreground">اختر المتخصص المناسب ثم اختر الموعد المناسب لك.</p>
+        <NuxtLink
+          to="/doctors"
+          class="mt-3 inline-flex items-center gap-1 rounded-full border border-primary/40 px-4 py-2 text-xs font-semibold text-primary transition hover:bg-primary/10"
+          data-testid="home-all-doctors-link"
+        >
+          استكشف جميع الأطباء ←
+        </NuxtLink>
       </div>
       <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <NuxtLink

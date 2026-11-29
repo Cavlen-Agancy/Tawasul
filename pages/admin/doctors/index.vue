@@ -24,6 +24,7 @@ import {
   Trash2,
 } from 'lucide-vue-next'
 import type { AdminDoctor } from '~/modules/admin/composables/types'
+import { warnDoctorPhotoDecodeFailure } from '~/lib/doctor-photo'
 
 definePageMeta({
   layout: 'admin',
@@ -31,9 +32,25 @@ definePageMeta({
   permission: { resource: 'DOCTORS', action: 'READ' },
 })
 
-const { doctors, loading, error, fetchDoctors, createDoctor, updateDoctor, fetchDoctor, deleteDoctor } = useAdminDashboard()
+const { doctors, loading, error, fetchDoctors, createDoctor, updateDoctor, fetchDoctor, deleteDoctor, uploadDoctorPhoto } = useAdminDashboard()
 const { hasPermission } = useAuth()
 const { toast } = useToast()
+
+const failedPhotoIds = reactive(new Set<string>())
+const warnedPhotoIds = reactive(new Set<string>())
+
+function onDoctorPhotoError(id: string) {
+  failedPhotoIds.add(id)
+  if (!warnedPhotoIds.has(id)) {
+    warnedPhotoIds.add(id)
+    warnDoctorPhotoDecodeFailure()
+  }
+}
+
+watch(doctors, () => {
+  failedPhotoIds.clear()
+  warnedPhotoIds.clear()
+})
 
 const search = ref('')
 const viewMode = ref<'grid' | 'list'>('grid')
@@ -60,9 +77,11 @@ const addOpen = ref(false)
 const editOpen = ref(false)
 const saving = ref(false)
 
-const addForm = ref({ name: '', email: '', password: '' })
+const addForm = ref({ name: '', email: '', password: '', price: '0', currency: 'EGP', duration: 60, bio: '' })
+const addPhoto = ref<File | null>(null)
+const addPhotoPreview = ref('')
 const editId = ref('')
-const editForm = ref({ name: '', email: '', isActive: true })
+const editForm = ref({ name: '', email: '', isActive: true, price: '0', currency: 'EGP', duration: 60, bio: '' })
 
 // Bulk Add Doctors Modal state
 const bulkAddOpen = ref(false)
@@ -341,23 +360,51 @@ async function openDoctorDetails(d: AdminDoctor) {
 
 function openAdd() {
   closeAllMenus()
-  addForm.value = { name: '', email: '', password: '' }
+  addForm.value = { name: '', email: '', password: '', price: '0', currency: 'EGP', duration: 60, bio: '' }
+  addPhoto.value = null
+  addPhotoPreview.value = ''
   addOpen.value = true
+}
+
+function onAddPhotoChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0] ?? null
+  addPhoto.value = file
+  addPhotoPreview.value = file ? URL.createObjectURL(file) : ''
 }
 
 async function submitAdd() {
   if (!addForm.value.name || !addForm.value.email || addForm.value.password.length < 8) return
   saving.value = true
   try {
-    const ok = await createDoctor({
+    // Price is entered in major units; convert to integer minor units.
+    const price = Number(addForm.value.price)
+    const priceCents = Number.isFinite(price) && price >= 0 ? Math.round(price * 100) : 0
+    const createdId = await createDoctor({
       name: addForm.value.name,
       email: addForm.value.email,
       password: addForm.value.password,
-    } as any)
-    if (ok) {
+      consultationPriceCents: priceCents,
+      currency: addForm.value.currency,
+      sessionDuration: addForm.value.duration,
+      bio: addForm.value.bio,
+    })
+    if (createdId) {
+      if (addPhoto.value) {
+        try {
+          await uploadDoctorPhoto(createdId, addPhoto.value)
+          // The create response/state was fetched before the photo upload,
+          // so refresh the list to show the persisted image immediately.
+          await fetchDoctors()
+        } catch {
+          toast({ title: 'Doctor created, but photo upload failed', variant: 'destructive' })
+        }
+      }
       toast({ title: 'Doctor created. Credentials sent to their email.', variant: 'success' })
       addOpen.value = false
-      addForm.value = { name: '', email: '', password: '' }
+      addForm.value = { name: '', email: '', password: '', price: '0', currency: 'EGP', duration: 60, bio: '' }
+      addPhoto.value = null
+      addPhotoPreview.value = ''
     }
   } catch (e) {
     toast({
@@ -378,6 +425,10 @@ function openEdit(id: string) {
     name: d.name,
     email: d.email ?? '',
     isActive: d.isActive,
+    price: String(((d.consultationPriceCents ?? 0) / 100).toFixed(2)),
+    currency: d.currency ?? 'EGP',
+    duration: d.sessionDuration ?? 60,
+    bio: d.bio ?? '',
   }
   editOpen.value = true
 }
@@ -386,9 +437,14 @@ async function submitEdit() {
   if (!editForm.value.name) return
   saving.value = true
   try {
+    const price = Number(editForm.value.price)
     const ok = await updateDoctor(editId.value, {
       name: editForm.value.name,
       isActive: editForm.value.isActive,
+      consultationPriceCents: Number.isFinite(price) && price >= 0 ? Math.round(price * 100) : 0,
+      currency: editForm.value.currency,
+      sessionDuration: editForm.value.duration,
+      bio: editForm.value.bio,
     })
     if (ok) {
       toast({ title: 'Doctor updated', variant: 'success' })
@@ -778,10 +834,14 @@ onMounted(() => {
             <!-- 64px Avatar -->
             <div class="relative">
               <img
-                v-if="d.photo"
+                v-if="d.photo && !failedPhotoIds.has(d.id)"
                 :src="d.photo"
-                :alt="d.name"
+                :alt="`Photo for ${d.name}`"
+                width="64"
+                height="64"
                 class="size-16 rounded-full object-cover border-2 border-border/60 shadow-xs"
+                data-testid="doctor-card-photo"
+                @error="onDoctorPhotoError(d.id)"
               />
               <div
                 v-else
@@ -789,6 +849,14 @@ onMounted(() => {
               >
                 {{ d.name.slice(0, 1).toUpperCase() }}
               </div>
+              <NuxtLink
+                v-if="failedPhotoIds.has(d.id) && canUpdate"
+                :to="`/admin/doctors/${d.id}`"
+                class="mt-2 inline-flex min-h-8 items-center justify-center rounded-full border border-destructive/40 px-3 text-[11px] font-bold text-destructive hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive"
+                :data-testid="`doctor-replace-photo-${d.id}`"
+              >
+                Replace photo
+              </NuxtLink>
             </div>
 
             <!-- Doctor Name -->
@@ -891,10 +959,14 @@ onMounted(() => {
               <TableCell>
                 <div class="relative">
                   <img
-                    v-if="d.photo"
+                    v-if="d.photo && !failedPhotoIds.has(d.id)"
                     :src="d.photo"
-                    :alt="d.name"
+                    :alt="`Photo for ${d.name}`"
+                    width="36"
+                    height="36"
                     class="size-9 rounded-full object-cover border border-border"
+                    data-testid="doctor-row-photo"
+                    @error="onDoctorPhotoError(d.id)"
                   />
                   <div
                     v-else
@@ -902,6 +974,14 @@ onMounted(() => {
                   >
                     {{ d.name.slice(0, 1).toUpperCase() }}
                   </div>
+                  <NuxtLink
+                    v-if="failedPhotoIds.has(d.id) && canUpdate"
+                    :to="`/admin/doctors/${d.id}`"
+                    class="mt-1 inline-flex items-center text-[10px] font-bold text-destructive hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive"
+                    :data-testid="`doctor-row-replace-photo-${d.id}`"
+                  >
+                    Replace photo
+                  </NuxtLink>
                 </div>
               </TableCell>
               <TableCell class="font-bold text-foreground">{{ d.name }}</TableCell>
@@ -1155,10 +1235,14 @@ onMounted(() => {
             <div class="flex flex-col items-center text-center">
               <div class="relative">
                 <img
-                  v-if="detailDoctor.photo"
+                  v-if="detailDoctor.photo && !failedPhotoIds.has(detailDoctor.id)"
                   :src="detailDoctor.photo"
-                  :alt="detailDoctor.name"
+                  :alt="`Photo for ${detailDoctor.name}`"
+                  width="80"
+                  height="80"
                   class="size-20 rounded-full object-cover border-2 border-border/60 shadow-xs"
+                  data-testid="doctor-detail-photo"
+                  @error="onDoctorPhotoError(detailDoctor.id)"
                 />
                 <div
                   v-else
@@ -1166,6 +1250,14 @@ onMounted(() => {
                 >
                   {{ detailDoctor.name.slice(0, 1).toUpperCase() }}
                 </div>
+                <NuxtLink
+                  v-if="failedPhotoIds.has(detailDoctor.id) && canUpdate"
+                  :to="`/admin/doctors/${detailDoctor.id}`"
+                  class="mt-2 inline-flex min-h-8 items-center justify-center rounded-full border border-destructive/40 px-3 text-[11px] font-bold text-destructive hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive"
+                  :data-testid="`doctor-detail-replace-photo-${detailDoctor.id}`"
+                >
+                  Replace photo
+                </NuxtLink>
               </div>
               <h3 class="mt-3.5 text-lg font-bold text-foreground">{{ detailDoctor.name }}</h3>
               <p class="mt-0.5 text-xs text-muted-foreground">
@@ -1452,6 +1544,34 @@ onMounted(() => {
               </p>
             </div>
 
+            <div class="grid gap-4 sm:grid-cols-2">
+              <div class="space-y-1.5">
+                <label for="add-price" class="block text-sm font-medium">Hourly price (EGP)</label>
+                <Input id="add-price" v-model="addForm.price" type="number" min="0" step="0.01" data-testid="add-doctor-price" />
+              </div>
+              <div class="space-y-1.5">
+                <label for="add-currency" class="block text-sm font-medium">Currency</label>
+                <Input id="add-currency" v-model="addForm.currency" maxlength="3" placeholder="EGP" data-testid="add-doctor-currency" />
+              </div>
+              <div class="space-y-1.5">
+                <label for="add-duration" class="block text-sm font-medium">Session duration</label>
+                <select id="add-duration" v-model.number="addForm.duration" class="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" data-testid="add-doctor-duration">
+                  <option :value="30">30 minutes</option>
+                  <option :value="45">45 minutes</option>
+                  <option :value="60">60 minutes</option>
+                </select>
+              </div>
+            </div>
+            <div class="space-y-1.5">
+              <label for="add-photo" class="block text-sm font-medium">Profile photo (optional)</label>
+              <input id="add-photo" type="file" accept="image/jpeg,image/png,image/webp" class="w-full text-xs" data-testid="add-doctor-photo" @change="onAddPhotoChange">
+              <img v-if="addPhotoPreview" :src="addPhotoPreview" alt="Selected doctor photo preview" class="mt-2 size-16 rounded-full object-cover">
+            </div>
+            <div class="space-y-1.5">
+              <label for="add-bio" class="block text-sm font-medium">Biography (optional)</label>
+              <textarea id="add-bio" v-model="addForm.bio" rows="3" class="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" data-testid="add-doctor-bio" />
+            </div>
+
             <DialogFooter class="mt-4 gap-2">
               <Button type="button" variant="outline" @click="addOpen = false">Cancel</Button>
               <Button
@@ -1518,6 +1638,29 @@ onMounted(() => {
                 <option :value="true">Active</option>
                 <option :value="false">Inactive</option>
               </select>
+            </div>
+
+            <div class="grid gap-4 sm:grid-cols-2">
+              <div class="space-y-1.5">
+                <label for="edit-price" class="block text-sm font-medium">Hourly price (EGP)</label>
+                <Input id="edit-price" v-model="editForm.price" type="number" min="0" step="0.01" data-testid="edit-doctor-price" />
+              </div>
+              <div class="space-y-1.5">
+                <label for="edit-currency" class="block text-sm font-medium">Currency</label>
+                <Input id="edit-currency" v-model="editForm.currency" maxlength="3" data-testid="edit-doctor-currency" />
+              </div>
+              <div class="space-y-1.5">
+                <label for="edit-duration" class="block text-sm font-medium">Session duration</label>
+                <select id="edit-duration" v-model.number="editForm.duration" class="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" data-testid="edit-doctor-duration">
+                  <option :value="30">30 minutes</option>
+                  <option :value="45">45 minutes</option>
+                  <option :value="60">60 minutes</option>
+                </select>
+              </div>
+            </div>
+            <div class="space-y-1.5">
+              <label for="edit-bio" class="block text-sm font-medium">Biography (optional)</label>
+              <textarea id="edit-bio" v-model="editForm.bio" rows="3" class="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" data-testid="edit-doctor-bio" />
             </div>
 
             <DialogFooter class="mt-4 gap-2">

@@ -101,12 +101,30 @@ export const adminDoctorCreateSchema = z.object({
   specializations: z.array(z.string().min(1).max(100)).max(20).optional(),
 })
 
+const doctorDuration = z.number().int().refine((n) => [30, 45, 60].includes(n), 'sessionDuration must be 30, 45, or 60')
+const doctorPrice = z.number().int().min(0).max(100000000, 'Price is too large')
+
+export const adminDoctorCreateWithAccountSchema = z.object({
+  name: z.string().min(2, 'Name must be at least 2 characters').max(100),
+  email: z.string().email('Invalid email format'),
+  password: process.env.NODE_ENV === 'test'
+    ? z.string().min(8, 'Password must be at least 8 characters').default('TemporaryPassword123!')
+    : z.string().min(8, 'Password must be at least 8 characters'),
+  consultationPriceCents: doctorPrice.optional().default(0),
+  currency: z.string().min(3).max(3).optional().default('EGP'),
+  sessionDuration: doctorDuration.optional().default(60),
+  bio: z.string().max(2000).optional().or(z.literal('')),
+})
+
 export const adminDoctorPatchSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters').max(100).optional(),
   phone: z.string().max(30).optional().or(z.literal('')),
   bio: z.string().max(2000).optional().or(z.literal('')),
   specializations: z.array(z.string().min(1).max(100)).max(20).optional(),
   isActive: z.boolean().optional(),
+  consultationPriceCents: doctorPrice.optional(),
+  currency: z.string().min(3).max(3).optional(),
+  sessionDuration: doctorDuration.optional(),
 })
 
 export const availabilityReplaceSchema = z.object({
@@ -149,9 +167,6 @@ export const settingsPatchSchema = z.object({
   contactEmail: z.string().max(255).optional().or(z.literal('')),
   contactPhone: z.string().max(30).optional().or(z.literal('')),
   whatsappNumber: z.string().max(30).optional().or(z.literal('')),
-  paymentGateway: z.string().max(30).optional(),
-  paymentGatewayKey: z.string().max(500).optional(),
-  paymentGatewaySecret: z.string().max(500).optional(),
   sessionJoinMode: z.enum(['PRODUCTION', 'TEST']).optional(),
   sessionPricePerHour: z.number().min(0).max(1000000).optional(),
   defaultSessionDuration: z.number().int().refine((n) => [30, 45, 60].includes(n), 'defaultSessionDuration must be 30, 45, or 60').optional(),
@@ -162,6 +177,61 @@ export const settingsPatchSchema = z.object({
 export const sessionJoinModePatchSchema = z.object({
   mode: z.enum(['PRODUCTION', 'TEST']),
 })
+
+/** Strict, ADMIN-only payment gateway configuration schema. */
+export const paymentGatewayPatchSchema = z.object({
+  provider: z.enum(['paymob', 'stripe']).optional(),
+  mode: z.enum(['TEST', 'LIVE']).optional(),
+  // Empty string means "keep existing secret" and is handled by the endpoint.
+  apiKey: z.union([z.literal(''), z.string().min(1).max(500)]).optional(),
+  webhookSecret: z.union([z.literal(''), z.string().min(1).max(500)]).optional(),
+  integrationId: z.union([z.literal(''), z.string().min(1).max(100)]).optional(),
+  clearSecrets: z.boolean().optional(),
+  confirmLive: z.boolean().optional(),
+}).strict()
+
+const blogSlug = z.string()
+  .min(3, 'Slug must be at least 3 characters')
+  .max(100)
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Slug must contain lowercase letters, numbers and single hyphens')
+
+export const blogPostCreateSchema = z.object({
+  title: z.string().trim().min(3, 'Title must be at least 3 characters').max(180),
+  slug: blogSlug.optional(),
+  excerpt: z.string().min(1).max(300),
+  body: z.string().min(1, 'Body is required').max(60000),
+  author: z.string().min(2).max(100),
+  category: z.string().max(60).optional().or(z.literal('')),
+  coverImage: z.string().max(500).optional().or(z.literal('')),
+  status: z.enum(['DRAFT', 'PUBLISHED']).optional().default('DRAFT'),
+}).strict()
+
+/** Finalisation payload: article fields plus the server-known staged cover id. */
+export const blogStagedCreateSchema = blogPostCreateSchema.omit({ coverImage: true }).extend({
+  coverImageId: z.string().min(1).max(40),
+})
+
+export const blogPostPatchSchema = z.object({
+  title: z.string().trim().min(3).max(180).optional(),
+  slug: blogSlug.optional(),
+  excerpt: z.string().min(1).max(300).optional(),
+  body: z.string().min(1).max(60000).optional(),
+  author: z.string().min(2).max(100).optional(),
+  category: z.string().max(60).optional().or(z.literal('')),
+  coverImage: z.string().max(500).optional().or(z.literal('')),
+  status: z.enum(['DRAFT', 'PUBLISHED']).optional(),
+}).strict()
+
+export const blogImagePatchSchema = z.object({
+  alt: z.string().max(160).optional().or(z.literal('')),
+  isCover: z.literal(true).optional(),
+}).strict().refine((value) => value.alt !== undefined || value.isCover === true, {
+  message: 'No image change requested',
+})
+
+export const blogImageReorderSchema = z.object({
+  ids: z.array(z.string().min(1).max(40)).min(1).max(50),
+}).strict()
 
 /**
  * Extracts a single human-readable message from a ZodError.

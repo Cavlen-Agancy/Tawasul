@@ -2,8 +2,9 @@
 import FullCalendar from '@fullcalendar/vue3'
 import dayGridPlugin from '@fullcalendar/daygrid'
 import interactionPlugin from '@fullcalendar/interaction'
-import { Trash2 } from 'lucide-vue-next'
+import { Check, RotateCcw, Trash2, X } from 'lucide-vue-next'
 import { DAYS_OF_WEEK } from '~/modules/admin/composables/types'
+import { doctorPhotoErrorMessage, doctorPhotoViewState, warnDoctorPhotoDecodeFailure } from '~/lib/doctor-photo'
 
 definePageMeta({
   layout: 'admin',
@@ -23,6 +24,7 @@ const {
   error,
   fetchDoctor,
   updateDoctor,
+  uploadDoctorPhotoWithProgress,
   fetchAvailability,
   updateAvailability,
   blockSlot,
@@ -59,8 +61,26 @@ async function confirmDeleteDoctor() {
   }
 }
 
-const profileForm = ref({ name: '', phone: '', bio: '', specializations: [] as string[] })
+const profileForm = ref({ name: '', phone: '', bio: '', specializations: [] as string[], price: '0', currency: 'EGP', duration: 60 })
 const savingProfile = ref(false)
+
+type PhotoUploadState = 'idle' | 'uploading' | 'success' | 'error' | 'cancelled'
+const photoUpload = ref<{
+  state: PhotoUploadState
+  progress: number
+  error: string | null
+  controller: AbortController | null
+  file: File | null
+  previewUrl: string | null
+  verifying: boolean
+}>({ state: 'idle', progress: 0, error: null, controller: null, file: null, previewUrl: null, verifying: false })
+const uploadingPhoto = computed(() => photoUpload.value.state === 'uploading')
+const showPhotoPreview = computed(() => Boolean(photoUpload.value.previewUrl))
+const photoDecodeFailed = ref(false)
+const photoWarned = ref(false)
+const photoViewState = computed(() => doctorPhotoViewState(currentDoctor.value?.photo, photoDecodeFailed.value))
+
+watch(() => currentDoctor.value?.photo, () => { photoDecodeFailed.value = false })
 
 interface AvailRow {
   dayOfWeek: number
@@ -110,15 +130,130 @@ async function loadAll() {
       phone: currentDoctor.value.phone ?? '',
       bio: currentDoctor.value.bio ?? '',
       specializations: [...(currentDoctor.value.specializations ?? [])],
+      price: ((currentDoctor.value.consultationPriceCents ?? 0) / 100).toFixed(2),
+      currency: currentDoctor.value.currency ?? 'EGP',
+      duration: currentDoctor.value.sessionDuration ?? 60,
     }
   }
   await fetchBookings()
 }
 
+function resetPhotoUpload() {
+  const current = photoUpload.value
+  current.controller?.abort()
+  if (current.previewUrl) URL.revokeObjectURL(current.previewUrl)
+  photoUpload.value = { state: 'idle', progress: 0, error: null, controller: null, file: null, previewUrl: null, verifying: false }
+}
+
+function onPhotoDecodeError() {
+  if (photoDecodeFailed.value) return
+  photoDecodeFailed.value = true
+  if (!photoWarned.value) {
+    photoWarned.value = true
+    warnDoctorPhotoDecodeFailure()
+  }
+}
+
+function onPhotoChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file || photoUpload.value.state === 'uploading') return
+  resetPhotoUpload()
+  photoUpload.value = {
+    state: 'uploading',
+    progress: 0,
+    error: null,
+    controller: new AbortController(),
+    file,
+    previewUrl: URL.createObjectURL(file),
+    verifying: false,
+  }
+  void runPhotoUpload()
+}
+
+function verifySavedPhoto(url: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const image = new Image()
+    image.onload = () => resolve(true)
+    image.onerror = () => resolve(false)
+    image.src = url
+  })
+}
+
+async function runPhotoUpload() {
+  const pending = photoUpload.value
+  if (!pending.file || !pending.controller) return
+  try {
+    const url = await uploadDoctorPhotoWithProgress(
+      doctorId,
+      pending.file,
+      (percent) => { if (photoUpload.value === pending) pending.progress = percent },
+      pending.controller.signal,
+    )
+    if (photoUpload.value !== pending) return
+    pending.progress = 100
+    pending.verifying = true
+    const loads = await verifySavedPhoto(url)
+    if (photoUpload.value !== pending) return
+    pending.verifying = false
+    if (!loads) {
+      onPhotoDecodeError()
+      pending.state = 'error'
+      pending.error = 'Upload succeeded, but the saved image could not be displayed. Replace the photo.'
+      return
+    }
+    if (pending.previewUrl) URL.revokeObjectURL(pending.previewUrl)
+    pending.previewUrl = null
+    pending.state = 'success'
+    photoDecodeFailed.value = false
+    await fetchDoctor(doctorId)
+    toast({ title: 'Profile photo updated', variant: 'success' })
+  } catch (error) {
+    if (photoUpload.value !== pending) return
+    if ((error as Error).name === 'AbortError') {
+      pending.state = 'cancelled'
+      pending.error = 'Upload cancelled'
+    } else {
+      pending.state = 'error'
+      pending.error = doctorPhotoErrorMessage(error)
+      toast({ title: pending.error, variant: 'destructive' })
+    }
+  } finally {
+    if (photoUpload.value === pending) pending.controller = null
+  }
+}
+
+function cancelPhotoUpload() {
+  photoUpload.value.controller?.abort()
+}
+
+function retryPhotoUpload() {
+  const file = photoUpload.value.file
+  if (!file || photoUpload.value.state === 'uploading') return
+  const previewUrl = photoUpload.value.previewUrl
+  photoUpload.value = { state: 'idle', progress: 0, error: null, controller: null, file: null, previewUrl, verifying: false }
+  onPhotoChange({ target: { files: [file], value: '' } } as unknown as Event)
+}
+
+function dismissPhotoUpload() {
+  resetPhotoUpload()
+}
+
+onBeforeUnmount(() => {
+  photoUpload.value.controller?.abort()
+  if (photoUpload.value.previewUrl) URL.revokeObjectURL(photoUpload.value.previewUrl)
+})
+
 async function saveProfile() {
   savingProfile.value = true
   try {
-    const ok = await updateDoctor(doctorId, { ...profileForm.value })
+    const price = Number(profileForm.value.price)
+    const ok = await updateDoctor(doctorId, {
+      ...profileForm.value,
+      consultationPriceCents: Number.isFinite(price) && price >= 0 ? Math.round(price * 100) : 0,
+      currency: profileForm.value.currency,
+    })
     if (ok) {
       toast({ title: 'Doctor updated', variant: 'success' })
       await fetchDoctor(doctorId)
@@ -228,16 +363,87 @@ onMounted(() => {
       <TabsContent value="profile" class="mt-4">
         <Card>
           <CardContent class="grid gap-4 p-6">
-            <div class="flex items-center gap-4">
-              <Avatar class="size-16">
-                <AvatarImage :src="currentDoctor?.photo || undefined" :alt="currentDoctor?.name" />
-                <AvatarFallback class="text-xl">{{ currentDoctor?.name?.slice(0, 1).toUpperCase() }}</AvatarFallback>
-              </Avatar>
-              <div>
-                <p class="text-sm text-muted-foreground">{{ currentDoctor?.email }}</p>
+            <div class="flex items-start gap-4">
+              <div class="relative shrink-0">
+                <Avatar class="size-16">
+                  <img
+                    v-if="showPhotoPreview"
+                    :src="photoUpload.previewUrl ?? undefined"
+                    alt="Selected photo preview, not saved yet"
+                    width="64"
+                    height="64"
+                    data-testid="doctor-photo-staged-preview"
+                    class="aspect-square h-full w-full rounded-full object-cover"
+                  >
+                  <img
+                    v-else-if="currentDoctor?.photo && !photoDecodeFailed"
+                    :src="currentDoctor.photo"
+                    :alt="`Photo for ${currentDoctor.name}`"
+                    width="64"
+                    height="64"
+                    data-testid="doctor-photo-image"
+                    class="aspect-square h-full w-full rounded-full object-cover"
+                    @error="onPhotoDecodeError"
+                    @load="photoDecodeFailed = false"
+                  >
+                  <AvatarFallback v-else class="text-xl">{{ currentDoctor?.name?.slice(0, 1).toUpperCase() }}</AvatarFallback>
+                </Avatar>
+                <span
+                  v-if="showPhotoPreview"
+                  class="absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground"
+                  data-testid="doctor-photo-pending-badge"
+                >
+                  Not saved yet
+                </span>
+              </div>
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-sm text-muted-foreground">{{ currentDoctor?.email }}</p>
                 <Badge :variant="currentDoctor?.isActive ? 'default' : 'secondary'">
                   {{ currentDoctor?.isActive ? 'Active' : 'Inactive' }}
                 </Badge>
+                <div v-if="canUpdate" class="mt-2 space-y-2">
+                  <label class="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-primary hover:text-primary/80 focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2">
+                    <input type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" data-testid="doctor-photo-input" :disabled="uploadingPhoto" @change="onPhotoChange">
+                    {{ uploadingPhoto ? 'Uploading…' : photoViewState === 'failed' ? 'Replace photo' : 'Change photo' }}
+                  </label>
+
+                  <div
+                    v-if="photoUpload.state === 'uploading' || photoUpload.verifying"
+                    class="h-2 w-full overflow-hidden rounded-full bg-muted"
+                    role="progressbar"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    :aria-valuenow="photoUpload.progress"
+                    aria-label="Photo upload progress"
+                    data-testid="doctor-photo-progress"
+                  >
+                    <div class="h-full bg-primary transition-[width] duration-150" :style="{ width: `${photoUpload.progress}%` }" />
+                  </div>
+                  <p class="text-[11px] text-muted-foreground tabular-nums" aria-live="polite" :role="photoUpload.state === 'error' ? 'alert' : undefined" data-testid="doctor-photo-status">
+                    <span v-if="photoUpload.state === 'uploading'">Uploading… {{ photoUpload.progress }}%</span>
+                    <span v-else-if="photoUpload.verifying">Verifying saved image…</span>
+                    <span v-else-if="photoUpload.state === 'success'" class="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300"><Check class="size-3.5" aria-hidden="true" /> Uploaded</span>
+                    <span v-else-if="photoUpload.state === 'cancelled'">Upload cancelled</span>
+                    <span v-else-if="photoUpload.state === 'error'" class="text-destructive">{{ photoUpload.error }}</span>
+                  </p>
+                  <div v-if="photoUpload.state !== 'idle'" class="flex flex-wrap items-center gap-2">
+                    <Button v-if="uploadingPhoto" variant="outline" size="sm" class="h-8 text-xs" data-testid="doctor-photo-cancel" @click="cancelPhotoUpload">Cancel</Button>
+                    <Button v-if="photoUpload.state === 'error' || photoUpload.state === 'cancelled'" variant="outline" size="sm" class="h-8 text-xs" data-testid="doctor-photo-retry" @click="retryPhotoUpload">
+                      <RotateCcw class="size-3.5" aria-hidden="true" />
+                      Retry
+                    </Button>
+                    <button
+                      v-if="photoUpload.state === 'success' || photoUpload.state === 'error' || photoUpload.state === 'cancelled'"
+                      type="button"
+                      class="rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      aria-label="Dismiss photo upload status"
+                      data-testid="doctor-photo-dismiss"
+                      @click="dismissPhotoUpload"
+                    >
+                      <X class="size-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
             <div>
@@ -247,6 +453,24 @@ onMounted(() => {
             <div>
               <label class="mb-1.5 block text-sm font-medium" for="d-phone">Phone</label>
               <Input id="d-phone" v-model="profileForm.phone" :disabled="!canUpdate" data-testid="doctor-phone" />
+            </div>
+            <div class="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label class="mb-1.5 block text-sm font-medium" for="d-price">Hourly price (EGP)</label>
+                <Input id="d-price" v-model="profileForm.price" type="number" min="0" step="0.01" :disabled="!canUpdate" data-testid="doctor-price" />
+              </div>
+              <div>
+                <label class="mb-1.5 block text-sm font-medium" for="d-currency">Currency</label>
+                <Input id="d-currency" v-model="profileForm.currency" maxlength="3" :disabled="!canUpdate" data-testid="doctor-currency" />
+              </div>
+              <div>
+                <label class="mb-1.5 block text-sm font-medium" for="d-duration">Session duration</label>
+                <select id="d-duration" v-model.number="profileForm.duration" :disabled="!canUpdate" class="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" data-testid="doctor-duration">
+                  <option :value="30">30 minutes</option>
+                  <option :value="45">45 minutes</option>
+                  <option :value="60">60 minutes</option>
+                </select>
+              </div>
             </div>
             <div>
               <label class="mb-1.5 block text-sm font-medium" for="d-bio">Bio</label>

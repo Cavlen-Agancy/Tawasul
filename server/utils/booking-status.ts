@@ -26,7 +26,10 @@ interface ConfirmationContext {
  * - Confirmation is conditional on the booking still being PENDING, its hold
  *   being active, and no other active booking occupying the doctor's slot;
  * - duplicate webhook deliveries are idempotent and do not resend email;
- * - cancelled and doctor-less legacy bookings never become CONFIRMED.
+ * - cancelled and doctor-less legacy bookings never become CONFIRMED;
+ * - successful payments that arrive after hold expiry or lose the slot to a
+ *   conflict are recorded as IN_REVIEW exceptions for admin review, never
+ *   auto-confirmed and never silently discarded.
  */
 export async function handleSuccessfulPayment(
   bookingId: string,
@@ -65,8 +68,10 @@ export async function handleSuccessfulPayment(
       }
     }
 
-    // Idempotent duplicate webhook: already confirmed and already paid.
-    if (booking.payment.status === 'SUCCESS' && booking.status === 'CONFIRMED') {
+    // Idempotent duplicate webhook: already confirmed, or already recorded as
+    // a payment exception awaiting admin review.
+    if (booking.payment.status === 'SUCCESS'
+      && (booking.status === 'CONFIRMED' || booking.status === 'IN_REVIEW')) {
       return { ok: true, confirmed: false, context: null }
     }
 
@@ -84,12 +89,24 @@ export async function handleSuccessfulPayment(
       return { ok: true, confirmed: false, context: null }
     }
 
-    // A new online booking must have a doctor and an active hold. Legacy
-    // doctor-less rows are left for admin remediation.
-    if (!booking.doctorId || !booking.holdExpiresAt || booking.holdExpiresAt.getTime() <= now.getTime()) {
+    // Legacy doctor-less rows remain PENDING so the existing assignment path
+    // can still remediate them; payment evidence is already recorded.
+    if (!booking.doctorId) {
       if (booking.payment.status !== 'SUCCESS') {
         await tx.payment.update({ where: { bookingId }, data: { status: 'SUCCESS' } })
       }
+      return { ok: true, confirmed: false, context: null }
+    }
+
+    // A valid payment that arrives after the hold expired must never confirm
+    // or silently disappear. Record it as an admin-reviewable exception.
+    if (!booking.holdExpiresAt || booking.holdExpiresAt.getTime() <= now.getTime()) {
+      await tx.payment.update({ where: { bookingId }, data: { status: 'SUCCESS' } })
+      await tx.booking.update({
+        where: { id: bookingId },
+        data: { status: 'IN_REVIEW', notes: 'PAYMENT_EXCEPTION:hold_expired' },
+      })
+      console.error('[payment] Successful payment after hold expiry needs review for booking', bookingId)
       return { ok: true, confirmed: false, context: null }
     }
 
@@ -117,9 +134,11 @@ export async function handleSuccessfulPayment(
 
     if (conflict) {
       console.error('[payment] Slot conflict prevented confirmation for booking', bookingId)
-      if (booking.payment.status !== 'SUCCESS') {
-        await tx.payment.update({ where: { bookingId }, data: { status: 'SUCCESS' } })
-      }
+      await tx.payment.update({ where: { bookingId }, data: { status: 'SUCCESS' } })
+      await tx.booking.update({
+        where: { id: bookingId },
+        data: { status: 'IN_REVIEW', notes: 'PAYMENT_EXCEPTION:slot_conflict' },
+      })
       return { ok: true, confirmed: false, context: null }
     }
 
@@ -187,11 +206,12 @@ async function sendConfirmationEmails(context: ConfirmationContext): Promise<voi
   }
 }
 
-/** Marks a payment as failed but leaves the booking PENDING for retry. */
+/** Marks an unpaid payment as failed but leaves the booking PENDING for retry. */
 export async function handleFailedPayment(bookingId: string): Promise<void> {
   try {
-    await prisma.payment.update({
-      where: { bookingId },
+    // A late failure must never overwrite verified SUCCESS evidence.
+    await prisma.payment.updateMany({
+      where: { bookingId, status: { not: 'SUCCESS' } },
       data: { status: 'FAILED' },
     })
   } catch (error) {

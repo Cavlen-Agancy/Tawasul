@@ -1,10 +1,13 @@
 import { defineEventHandler, readBody, createError } from 'h3'
 import { prisma } from '~/server/utils/prisma'
 import { requireAuth } from '~/server/utils/auth'
+import { denyDoctorApiScope } from '~/server/utils/doctor-scope'
 import { doctorProfilePatchSchema, validationMessage } from '~/server/utils/validation'
 
 export default defineEventHandler(async (event) => {
   const auth = requireAuth(event, ['DOCTOR'])
+
+  denyDoctorApiScope()
   const body = await readBody<unknown>(event).catch(() => undefined)
 
   const parsed = doctorProfilePatchSchema.safeParse(body)

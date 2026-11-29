@@ -1,5 +1,6 @@
 import { defineEventHandler, getQuery } from 'h3'
 import { prisma } from '~/server/utils/prisma'
+import { majorToCents } from '~/lib/doctor-pricing'
 
 const DEFAULT_PAGE_SIZE = 12
 const MAX_PAGE_SIZE = 12
@@ -39,7 +40,7 @@ export default defineEventHandler(async (event) => {
     ]
   }
 
-  const [total, doctors] = await Promise.all([
+  const [total, doctors, settings] = await Promise.all([
     prisma.doctor.count({ where }),
     prisma.doctor.findMany({
       where,
@@ -48,13 +49,21 @@ export default defineEventHandler(async (event) => {
         slug: true,
         bio: true,
         specializations: true,
+        consultationPriceCents: true,
+        currency: true,
+        sessionDuration: true,
         user: { select: { name: true, photo: true } },
       },
       orderBy: [{ user: { name: 'asc' } }, { id: 'asc' }],
       skip: (page - 1) * pageSize,
       take: pageSize,
     }),
+    prisma.settings.findUnique({
+      where: { id: 'singleton' },
+      select: { sessionPricePerHour: true },
+    }),
   ])
+  const legacyPriceCents = majorToCents(settings?.sessionPricePerHour ?? 0)
 
   const items = doctors.map((doctor) => ({
     id: doctor.id,
@@ -63,6 +72,10 @@ export default defineEventHandler(async (event) => {
     slug: doctor.slug,
     bio: doctor.bio,
     specializations: doctor.specializations,
+    consultationPriceCents: doctor.consultationPriceCents,
+    effectivePriceCents: doctor.consultationPriceCents > 0 ? doctor.consultationPriceCents : legacyPriceCents,
+    currency: doctor.currency,
+    sessionDuration: doctor.sessionDuration,
   }))
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize))

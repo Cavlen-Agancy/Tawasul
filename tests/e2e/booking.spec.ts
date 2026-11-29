@@ -135,21 +135,39 @@ test.describe('Booking Flow', () => {
 
     await spaNavigateTo(page, '/book')
 
+    // Pick the dedicated doctor created for this spec via the existing search.
+    await page.getByTestId('doctor-search').fill('Dr E2E Booking')
+    await expect(page.locator('[data-testid^="doctor-card-"]')).toHaveCount(1)
+    await page.locator('[data-testid^="doctor-card-"]').first().click()
+    await page.getByTestId('wizard-next').click()
+
     // Navigate to the target month if needed (fullcalendar month nav now drives the view).
     if (monthForDisplay !== todayMonthForDisplay) {
       await page.getByRole('button', { name: 'Next month' }).click()
       await page.waitForTimeout(800)
     }
 
+    // A selected doctor is followed by an explicit Next to the date step.
+    await expect(page.getByTestId('booking-step-2')).toBeVisible()
+    await expect(page.getByTestId('date-legend')).toBeVisible()
     const cell = page.locator(`.fc-day[data-date="${date}"]`)
     await expect(cell).toHaveClass(/fc-tawasul-available/, { timeout: 25_000 })
     await cell.locator('.fc-daygrid-day-frame').click()
+    await expect(cell).toHaveClass(/fc-tawasul-selected/)
+    await expect(page.getByTestId('selected-date-summary')).toBeVisible()
+    await page.getByTestId('wizard-next').click()
 
-    // Pick the first available slot.
+    // Pick the first available slot, then advance to the appointment type.
+    await expect(page.getByTestId('booking-step-3')).toBeVisible()
     const slotBtn = page.locator('[data-testid^="booking-slot-"]').first()
     await expect(slotBtn).toBeVisible({ timeout: 20_000 })
     const slotTime = (await slotBtn.textContent())?.trim()
     await slotBtn.click()
+    await page.getByTestId('wizard-next').click()
+
+    await expect(page.getByTestId('booking-step-4')).toBeVisible()
+    await page.getByTestId('session-type-online').click()
+    await page.getByTestId('wizard-next').click()
 
     // Review step.
     await expect(page.getByRole('heading', { name: 'Review your booking' })).toBeVisible()
@@ -166,10 +184,10 @@ test.describe('Booking Flow', () => {
     const dbBooking = await prisma.booking.findFirst({ where: { doctorId }, include: { payment: true }, orderBy: { createdAt: 'desc' } })
     console.log('DIAG booking:', JSON.stringify(dbBooking ? { id: dbBooking.id, status: dbBooking.status, pay: dbBooking.payment?.status } : null))
 
-    await expect(page.getByRole('heading', { name: 'Booking Request Received' })).toBeVisible({ timeout: 20_000 })
-    await expect(page.getByText(/review and confirm your session shortly/)).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Booking Confirmed' })).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByText(/payment was verified and your session is confirmed/)).toBeVisible()
 
-    // Verify DB state: booking PENDING (admin assigns a doctor later), payment succeeded.
+    // Verify DB state: verified payment confirms the doctor-selected booking.
     const bookingId = new URL(page.url()).searchParams.get('bookingId')
     expect(bookingId).toBeTruthy()
     const booking = await prisma.booking.findUnique({
@@ -177,8 +195,8 @@ test.describe('Booking Flow', () => {
       include: { payment: true },
     })
     expect(booking).toBeTruthy()
-    expect(booking?.status).toBe('PENDING')
-    expect(booking?.doctorId).toBeNull()
+    expect(booking?.status).toBe('CONFIRMED')
+    expect(booking?.doctorId).toBe(doctorId)
     expect(booking?.payment?.status).toBe('SUCCESS')
   })
 

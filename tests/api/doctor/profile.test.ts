@@ -1,4 +1,4 @@
-import { describe, expect, it, afterAll } from 'vitest'
+import { describe, expect, it, afterAll, beforeEach, vi } from 'vitest'
 import { prisma } from '~/server/utils/prisma'
 import profileHandler from '~/modules/doctor/server/api/doctor/profile.get'
 import patchHandler from '~/modules/doctor/server/api/doctor/profile.patch'
@@ -8,6 +8,15 @@ import sessionHandler from '~/modules/doctor/server/api/doctor/session/[bookingI
 import { createApiEvent, expectApiError, createTestUser, deleteTestUser } from '../helpers'
 import { deleteTestBooking } from '../booking/helpers'
 import { createTestAdminDoctor, deleteTestAdminDoctor } from '../admin/helpers'
+
+const { modeRef } = vi.hoisted(() => ({ modeRef: { value: 'PRODUCTION' as 'PRODUCTION' | 'TEST' } }))
+vi.mock('~/server/utils/session-join-mode', async () => {
+  const { makeSessionModeMock } = await import('../helpers/session-mode')
+  return makeSessionModeMock(modeRef)
+})
+
+
+beforeEach(() => { modeRef.value = 'PRODUCTION' })
 
 const toDeleteUsers: string[] = []
 const toDeleteBookings: string[] = []

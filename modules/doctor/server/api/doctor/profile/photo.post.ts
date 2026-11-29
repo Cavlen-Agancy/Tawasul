@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { prisma } from '~/server/utils/prisma'
 import { requireAuth } from '~/server/utils/auth'
+import { denyDoctorApiScope } from '~/server/utils/doctor-scope'
 
 const ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 const IMAGE_EXT: Record<string, string> = {
@@ -13,6 +14,8 @@ const IMAGE_EXT: Record<string, string> = {
 
 export default defineEventHandler(async (event) => {
   const auth = requireAuth(event, ['DOCTOR'])
+
+  denyDoctorApiScope()
 
   const parts = await readMultipartFormData(event).catch(() => undefined)
   if (!parts || parts.length === 0) {

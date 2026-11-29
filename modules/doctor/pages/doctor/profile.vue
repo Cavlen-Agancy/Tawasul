@@ -1,7 +1,7 @@
 <script setup lang="ts">
 definePageMeta({
   layout: 'doctor-layout',
-  middleware: ['auth', 'doctor-only'],
+  middleware: ['auth', 'doctor-only', 'doctor-scope'],
 })
 
 const { profile, isLoading, error, fetchProfile, updateProfile, uploadPhoto } = useDoctorDashboard()

@@ -762,3 +762,220 @@ Supersedes the previous "no ADMIN role" blocker.
 - Playwright against localhost:3000 — **25/25 passed**: ADMIN sees/edits/saves the card, TEST warning, persistence after reload, restore to PRODUCTION; STAFF sees no card and is denied APIs; DOCTOR/PATIENT cannot reach the admin page and are denied APIs.
 - LiveKit unchanged: `tawasul_livekit` running, HTTP 200, SDK `listRooms` OK (0 rooms), app health 200. No restart/reconfigure.
 - Not run: DB-mutating API suites added for ADMIN authorization and TEST-mode security, `nuxt build`, and typecheck. A local Nuxt dev restart was required to load the regenerated Prisma Client.
+
+---
+
+# Patient booking wizard on /book — 2026-11-16
+
+## Implemented
+- Replaced the long single-page `/book` layout with a five-step wizard: doctor → day → time → appointment type → review, with explicit Back/Next, a step indicator, and one focused step heading/instruction block per view.
+- `modules/booking/composables/useBooking.ts` now owns step guards and dependent-state clearing: changing doctor clears day/time/type/booking result and returns to the date step when changed later; changing day clears time; stale availability is re-fetched before Next/Back from review and resets to the step the patient must redo. `canAdvance`/`canSubmit` block missing or stale selections. `isSubmitting` prevents duplicate booking/payment submissions.
+- Direct `/book?doctorId&date&time` links are validated against the resolved doctor and server availability; values are prefilled but the wizard always starts at step 1 (no step skipping).
+- Doctor search, cards, and pagination are unchanged; the calendar remains the date source, slot buttons remain the time source, and review keeps the existing price/payment explanation. Online continues to the existing payment initiation; in-clinic continues to the existing no-online-payment confirmation.
+- Availability is intentionally shared by Online and In-clinic (`getAvailableSlots`/`getAvailableDates` and `/api/booking/create` have no session-type branch); this existing behavior was preserved, not changed.
+- Booking/payment APIs, Prisma schema, migrations, server validation, advisory locking, and status transitions were not modified.
+
+## Verification
+- `vitest run tests/utils/booking-wizard.test.ts` — **10 passed** (step order, dependent-state clearing, stale availability, query validation, duplicate submission, online/in-clinic paths, availability error).
+- SFC parse/template compile for `book.vue` — OK; `git diff --check` — OK.
+- Read-only Playwright against the running local dev server (no booking/payment submitted) — **22/22 passed**: step guards, focus move on step change, responsive 3/2/1-column grid, no mobile overflow, radio semantics, review summary, preserved state on Back, invalid deep link, existing LTR/English layout, no page errors.
+- Updated e2e specs for the new step order; **not run** (they create booking/payment data). No migrations, DB writes, remote calls, commits, or pushes were performed.
+
+---
+
+# Single booking entry point from patient appointments — 2026-11-16
+
+## Implemented
+- `pages/dashboard/appointments.vue` no longer starts a booking from the calendar: day clicks may anchor the view and still show the holiday toast, but never navigate to `/book?date=...`, open an in-page booking panel, or preselect a date.
+- Removed the duplicate in-page booking flow panel, its mini date picker, slot strip, and all booking-flow state/actions from the appointments page. The prominent `book-session` CTA (and the empty-state CTA) now navigate to `/book` with no query parameters.
+- Existing appointment chips, detail panel, Join/Cancel, view switcher, mini calendar, and availability markers are preserved; the legend now says "Open times available" rather than "click to book".
+- `/book` remains the single canonical wizard: doctor → day → time → Online/In-clinic → review → existing payment/in-clinic confirmation. No API, payment, Prisma, or server-side validation code was changed.
+- Updated `tests/e2e/patient-dashboard.spec.ts` to assert that calendar clicks do not start bookings and that the CTA opens `/book` at doctor selection with an empty query string.
+
+## Verification
+- `vitest run tests/utils` — **107 passed**; TypeScript syntax transpile of the four changed/added test files — OK; `appointments.vue` SFC parse/template compile — OK; `git diff --check` — OK.
+- Read-only browser check against the running local dev server (no booking/payment submitted) — **17/17 passed**: calendar still renders events and opens appointment detail, empty-day click does not navigate or introduce a date parameter, CTA is keyboard-focusable and opens `/book` with no query at doctor step, mobile layout has no overflow, existing LTR/English layout preserved, no page errors.
+- E2E specs were updated but **not run** (they create booking/payment data). No database, deployment, commit, push, or remote operation was performed.
+
+---
+
+# Doctor-specific date picker states in /book — 2026-11-16
+
+## Implemented
+- The date step now derives one `calendarDayState` (`selected`, `available`, `past`, `unavailable`) from the existing server availability response plus the current selection. Available, unavailable, past, and selected days use distinct borders, backgrounds, opacity, and a `✓` check cue — never colour alone.
+- FullCalendar day cells receive `data-booking-day-state`, descriptive `aria-label` (e.g. “…, available to book” / “…, past, unavailable”), `aria-disabled`, and keyboard activation on Enter/Space for selectable days. Unavailable/past cells are removed from the tab order and cannot be clicked.
+- A sticky confirmation row keeps the chosen date visible; the grid re-renders on selection so the selected decoration persists. Changing to another available day moves the selection and refreshes its slots.
+- Month navigation now uses the calendar’s anchor date (not `currentStart`), refreshes availability, and clears a stale date/time when the selection is outside the new month or no longer offered.
+- Added a four-state legend and clearer loading / empty / error-with-retry states inside the date step.
+- `chooseDate` rejects past dates even if the backend response contains them; `initializeFromQuery` and `revalidateSelection` apply the same guard. Added `clearDateSelection()` to the booking composable.
+
+## Verification
+- `vitest run tests/utils` — **109 passed** (includes 12 wizard tests, now covering past-date rejection and explicit date clearing); SFC parse/template compile — OK; TS syntax transpile of changed test files — OK; `git diff --check` — OK.
+- Read-only browser check against the running local dev server (no booking/payment submitted) — **18/18 passed**: legend, available/unavailable/past/selected states, aria labels and tab order, click and keyboard selection changes, slot refresh, month-change clearing, tablet/mobile layout, LTR preservation, no page errors.
+- E2E specs were updated but **not run** (they create booking/payment data). No database, migration, remote, deployment, commit, or push operation was performed.
+
+---
+
+# Booking/payment hardening — 2026-11-17
+
+- Stripe now creates **Hosted Checkout** sessions (`server/utils/payment.ts`): returns `paymentUrl` from `session.url`, never `clientSecret`; client no longer treats a Stripe response as unconfigured.
+- `PENDING` remains the online pre-verification hold state; the existing 20-minute `BOOKING_HOLD_MINUTES` default is unchanged and no expiry job was added (expired holds are already excluded from availability).
+- `server/utils/booking-status.ts`: verified webhook still confirms only within hold and without conflict. Late/conflicted successes now set `payment.status = SUCCESS` and `booking.status = IN_REVIEW` with `notes` (`PAYMENT_EXCEPTION:hold_expired` / `slot_conflict`), are idempotent, and send no false confirmation. Legacy doctor-less rows stay PENDING for assignment. Out-of-order failures cannot overwrite SUCCESS.
+- Added admin exception queue (`modules/admin/server/api/admin/bookings/exceptions.get.ts`) and UI panel; pending queue is now `doctorId: null` only, and Assign controls are hidden/rejected for bookings with a doctor.
+- Added patient-scoped, intent-bound booking idempotency in `create.post.ts` using an advisory lock plus a recent-booking replay inside the hold window; no duplicate booking, payment, or in-clinic email on retry.
+- Tests prepared (not executed, DB-mutating): idempotent create, late/conflict webhook exceptions. New safe unit test: Stripe hosted checkout (2 tests). Stale e2e expectation updated to CONFIRMED.
+- Verification: `vitest run tests/utils` — **111 passed**; SFC/TS syntax checks and `git diff --check` — OK. No migrations applied, no DB writes, no remote/payment calls, no commit/push.
+
+---
+
+# ADMIN-managed payment gateway config — 2026-11-17
+
+- Added ADMIN-only `/api/admin/payment-gateway` GET/PATCH. General settings APIs no longer serialize or accept gateway fields, so STAFF with SETTINGS permissions cannot read/update them.
+- Persisted provider, explicit TEST/LIVE mode, API key, verification secret, Paymob integration ID, and config version in `Settings` (additive migration `0006_payment_gateway_config`, **not applied**). Runtime `getActivePaymentConfig()` prefers complete DB config; incomplete config falls back to env with observable `source`.
+- `payment.ts` and `webhook.post.ts` now use that config for provider selection, Stripe Hosted Checkout credentials/mode, Paymob keys, and HMAC/webhook secrets. Query-string signatures are rejected.
+- Secrets are never returned; admin status exposes only flags/source/version. Blank inputs preserve secrets; `clearSecrets: true` is explicit. Strict schema rejects unsupported providers, invalid modes, and extra fields. LIVE requires explicit confirmation outside production; provider/mode switches are rejected while payments are pending. Stripe key prefix must match mode.
+- Tests: new safe unit suites (`payment-gateway-config`, Stripe mode mismatch) and DB-mutating admin/webhook tests prepared but **not run**. `vitest run tests/utils` — **117 passed**; Prisma validate, SFC/TS syntax, `git diff --check` — OK.
+- Unresolved: secret rotation during in-flight payments is not versioned; Paymob mode does not change its endpoint. No migration applied, DB untouched, no external calls, commits, or pushes.
+
+---
+
+# Doctor profiles, pricing, and public directory — 2026-11-17
+
+- Stripe settings audit: Hosted Checkout requires only secret key + webhook signing secret + explicit TEST/LIVE mode (no publishable key/embedded checkout). Admin UI now labels these fields per provider; existing config endpoints/runtime already enforce ADMIN-only, masking, strict validation, and DB source-of-truth.
+- Added `Doctor.consultationPriceCents`, `currency`, `sessionDuration` (additive migration `0007_doctor_pricing_profile`, **not applied**). New doctors default to 60 minutes and zero price; zero keeps legacy global pricing. Doctor profile create/update/photo APIs are ADMIN-only; photo upload validates magic bytes and reuses existing local storage.
+- `create.post.ts` now derives authoritative amounts from doctor price/duration using integer minor units (`lib/doctor-pricing.ts`), preserving server-side currency/amount validation. Changing a doctor duration also updates that doctor's availability durations.
+- Public doctor APIs expose only public-safe fields including price/currency/duration; new `/doctors` directory page links from homepage, with loading/empty/error states. Booking cards and review show authoritative doctor price/duration.
+- Tests: `vitest run tests/utils` — **124 passed**; SFC/TS syntax, Prisma validate, `git diff --check` — OK. DB-mutating API/E2E tests prepared but **not run**. No migrations applied, DB untouched, no external calls, commits, or pushes.
+
+---
+
+# Doctor profile/directory UI repair — 2026-11-17
+
+- Verified local target (`tawasul_db` on `localhost:5433`, matching `docker-compose.yml`), applied only `0007_doctor_pricing_profile` via `prisma db execute`, recorded it with `migrate resolve`, regenerated Prisma Client, and restarted the local Nuxt dev server. Public doctor APIs now return 200.
+- Root cause of missing edit form: `pages/admin/doctors.vue` shadowed `pages/admin/doctors/[id].vue`; moved list page to `pages/admin/doctors/index.vue`. Detail route now registered and editable.
+- Added ADMIN photo upload to create form (with preview) and kept it on detail page; added currency fields to create/edit/detail forms. Upload validates magic bytes, size, and server-derived filenames.
+- Public APIs now expose `effectivePriceCents` (doctor price or explicit legacy global fallback) so booking cards, review, and `/doctors` show authoritative price/currency/duration instead of a vague placeholder.
+- Browser verification: homepage section/link desktop+mobile, `/doctors` cards and booking navigation, `/book` doctor cards/review, ADMIN add/detail controls, default 60 min, photo selection/preview — all confirmed. `vitest run tests/utils` — **124 passed**; SFC/TS syntax, Prisma validate, `git diff --check` — OK.
+- Unresolved: migration `0006_payment_gateway_config` remains pending (payment-admin settings still need it). No remote ops, deployments, commits, pushes, payments, or bookings.
+
+---
+
+# Gateway schema parity and price messaging — 2026-11-17
+
+- Verified local target (`tawasul_db` on `localhost:5433`), confirmed `0006` pending with missing settings columns, applied only `0006_payment_gateway_config` via `prisma migrate deploy`, regenerated Prisma Client, and restarted local Nuxt. `prisma migrate status` now reports schema up to date.
+- `/api/admin/payment-gateway` GET returns 200 for ADMIN with only status flags (no secrets); STAFF/DOCTOR/PATIENT get 403. Invalid ADMIN PATCH returns 400 without writing. Successful PATCH not exercised.
+- Zero effective price is treated as **unconfigured pricing** (the model cannot distinguish free from missing). Added `configuredPriceLabel()` in `lib/doctor-pricing.ts`; booking card/review show “Price not set” and “No price has been set for this doctor…”, directory shows “السعر غير محدد”. No prices or records changed.
+- Checks: `vitest run tests/utils` — **125 passed**; SFC compile, `prisma validate`, `git diff --check` — OK. Browser confirmed new price strings and gateway access.
+- Remaining decision: add an explicit `isFree` flag or nullable price if free consultations must be distinguished from unconfigured pricing. No remote ops, deployments, commits, pushes, payments, or bookings.
+
+---
+
+# SEO blog experience — 2026-11-17
+
+- Added `BlogPost` model, status enum, and additive migration `0008_blog_posts` (**not applied**). No existing records changed; no sample articles generated.
+- Added PUBLIC APIs (`/api/public/blog`, `/api/public/blog/[slug]`) returning published articles only with safe fields; ADMIN-only management APIs for list/create/read/update/delete and cover upload. Slugs are validated/unique; publish timestamp set on first publish; media files are retained on delete.
+- Added SSR public pages `/blog` and `/blog/[slug]` with responsive cards, accessible semantic layout, reading time, plain-text safe content blocks (headings/paragraphs/lists), unique title/description/canonical/OG metadata and `BlogPosting` JSON-LD. Added `/sitemap.xml`, `/robots.txt`, and homepage/admin navigation links.
+- Reused local upload storage with magic-byte validation for cover images. No new providers or dependencies.
+- Verification: `vitest run tests/utils` — **129 passed**; SFC/TS syntax, `prisma validate`, `git diff --check` — OK. Browser confirmed homepage blog links, responsive blog listing error state (migration pending), no horizontal overflow. DB-mutating blog API tests prepared but **not run**. Runtime SEO/article rendering **Blocked** until `0008` is applied. No remote ops, deployments, commits, or pushes.
+
+---
+
+# Blog UX redesign — 2026-11-17
+
+- Applied `ui-ux-pro-max` guidance (readable line length, 1.5–1.75 leading, card spacing, no horizontal scroll) and redesigned the three blog screens without changing APIs, auth, SEO, or data.
+- Public listing: prominent branded hero, real-data featured article, compact responsive card grid, cover fallback, category/author/date/reading metadata, obvious “read article” links, and matched loading/empty/error states.
+- Article detail: centred title/meta, bounded cover height, ~65ch reading column, larger 17px/1.9 text, safer heading spacing, and a minimal TOC generated only from real structured headings with anchored IDs.
+- Admin blog: wider editor, grouped sections, helpful labels, status badges, word count, stats, clearer article rows/actions, save/publish/delete feedback, and responsive stacking. Destructive action remains confirmation-gated.
+- Verification: SFC compile and `vitest run tests/utils` — **129 passed**; `git diff --check` — OK. Playwright against local app with mocked published data (desktop+mobile): **16/16 passed** — listing, featured/cards, detail/TOC, admin, and no overflow. Real data/SEO article rendering remains **Blocked** until migration `0008` is applied; no articles were created, edited, uploaded, or deleted.
+
+---
+
+# Blog migration and end-to-end verification — 2026-11-17
+
+- Confirmed local target (`tawasul_db` on `localhost:5433`), applied only `0008_blog_posts` via `prisma migrate deploy`, regenerated Prisma Client, and restarted local Nuxt. `prisma migrate status` is up to date; no other migrations or data were touched.
+- Fixed missing `BookOpen` icon import in `pages/admin/blog/index.vue` that caused an empty-state render warning.
+- Full Playwright run against real DB data (one temporary neutral QA article, then deleted): **36/36 passed** — draft privacy, ADMIN create/edit/cover upload/publish/unpublish/delete, public listing/detail, SSR title/body/metadata/JSON-LD, sitemap/robots, PATIENT denial, and desktop/mobile overflow checks. Final `blog_posts` count: 0. The uploaded QA cover file remains intentionally, confirming media-retention on delete.
+- `vitest run tests/utils` — **129 passed**; `prisma validate`, SFC compile, `git diff --check` — OK. No remote ops, deployments, commits, or pushes.
+
+---
+
+# Admin blog error handling repair — 2026-11-18
+
+- Root cause: `unwrap()` in `useAdminDashboard` swallows API failures, so the admin blog page never received an error and could appear inert. Added Admin-only error surfacing with sanitized messages, retry, and success/error toasts for load, save, publish/unpublish, and delete.
+- Fixed unresolved `ArrowRight` icon import in `pages/blog/[slug].vue`.
+- Verified with Playwright using one temporary neutral QA article (deleted afterward): **25/25 passed** — list load, error/retry, loading, validation, create draft, edit, publish/unpublish with timestamps, public visibility/SEO, delete, mobile layout, and STAFF/DOCTOR/PATIENT/anonymous denials. Final `blog_posts` count: 0.
+- `vitest run tests/utils` — **129 passed**; SFC compile and `git diff --check` — OK. No remote ops, deployments, commits, or pushes.
+
+---
+
+# Blog cover-image flow and upload progress — 2026-11-18
+
+- Diagnosed that URL persistence/serving already worked; the gaps were UX/state: cover upload was hidden inside article save, no saved-cover preview existed in the editor/list, and `$fetch` gave no upload progress.
+- Added `uploadBlogCoverWithProgress()` in `modules/admin/composables/useAdminDashboard.ts` using browser-native XHR (real upload progress, same-origin cookies, AbortSignal). Admin editor now shows staged-vs-saved previews, accessible progressbar/status, cancel, retry, and clear success/failure states; list rows show saved thumbnails.
+- Verified with throttled Playwright upload on local DB: **18/18 passed** — real intermediate progress (0,3,4,7,9,11,14,15…100%), persisted URL, image HTTP 200/image content type, admin reopen preview, public API, listing/detail image load, oversized-file failure, retry, and cancel. Temporary article and cover files removed; one pre-existing article untouched.
+- `vitest run tests/utils` — **129 passed**; SFC compile and `git diff --check` — OK. No remote ops, deployments, commits, or pushes.
+
+---
+
+# Multi-image blog galleries and paginated blog UX — 2026-11-18
+
+- Added additive `BlogImage` gallery model and migration `0009_blog_images` (gallery table plus backfill of existing covers), applied only to the verified local DB (`tawasul_db`, `localhost:5433`). `prisma migrate status` reports all 9 migrations up to date. No other schema or data was altered.
+- `BlogPost.coverImage` remains the selected cover for SEO/back-compat; legacy covers without rows are projected as synthetic `{ id: null, legacy: true }` entries and never create or delete files implicitly. Cover fallback on removal picks the next gallery image or reverts to the legacy cover.
+- Rebuilt admin blog: 9-per-page server-paginated card grid with stats and confirmed delete, separate `/admin/blog/new` and `/admin/blog/[id]` routes, shared editor with multi-image upload queue, real per-file XHR progress, cancel/retry/dismiss, cover selection, alt text, replace, remove confirmation, and reorder. Delete is scoped to the confirmed article ID, removes only that card, and redirects to page 1 when the current page empties.
+- Rebuilt public blog: 9-per-page grid, card image carousels that do not navigate, accessible detail carousel with keyboard/thumbnails/position text, 44px controls, alt text, RTL bidi-isolated counters, and a no-image fallback. SSR canonical, OG, and BlogPosting JSON-LD now use the selected cover first and include all gallery images; drafts stay out of public APIs, detail pages, and sitemap.
+- Storage verification (real DB and filesystem, image generated with ImageMagick because local Sharp is broken): 938,059-byte JPEG source, stored file, and HTTP-served file had identical SHA-256, 1400x1000 dimensions, and JPEG format. Uploads keep original bytes in `uploads/blogs`; no compression, resizing, or thumbnail generation was added. Removing/replacing an image retains the old file by policy.
+- Real-browser E2E against the local DB: **24/24 checks passed** — 9+3 pagination (admin/public), create/edit routes, gallery load, real throttled upload progress (56 intermediate samples), cancel without false success, failed-upload retry, cover/alt/reorder/replace/remove, delete isolation and last-page redirect, carousel behavior without navigation, SEO, draft privacy, fallback, and mobile overflow. SSR smoke separately confirmed `<html dir="rtl" lang="ar">`, canonical, OG = selected cover, and cover-first JSON-LD images. Temporary articles/files were deleted; final `blogPosts`/`blogImages` counts are 0 and only the two pre-existing uploads remain.
+- `vitest run tests/utils tests/api/blog-admin.test.ts` — **142 passed**; focused blog API suite — **6 passed**; Prisma migrate status, SFC compile, TS syntax, and `git diff --check` — OK. No remote ops, deployments, commits, or pushes.
+
+---
+
+# New-article staging wizard — 2026-11-18
+
+- Added a four-step ADMIN-only create wizard (`modules/admin/components/BlogCreateWizard.vue`, `pages/admin/blog/new.vue`): Article Content → Author → Media → Review & Create, with URL-synced step, visible/completed step states, inline validation, focused first error, per-step Edit actions, final confirmation dialog, unsaved-changes warning, and keyboard/focus/aria-live semantics. No article is created before the final confirmation.
+- Added private filesystem staging (`server/utils/blog-staging.ts` and `modules/admin/server/api/admin/blog/staging/**`). Tokens are server-generated and held only in an httpOnly cookie; metadata records the ADMIN owner. Upload/list/preview/replace/remove/reorder/discard and finalisation all call `requireAdmin`, and staged preview URLs are authenticated admin routes, never public upload paths.
+- Final creation (`staging/create.post.ts`) copies staged originals into `uploads/blogs` with server-derived names, then creates the article and ordered `BlogImage` rows in one Prisma transaction with the selected cover. Failed creation removes only its freshly copied files and keeps staging for retry. A bounded lazy sweep removes sessions older than 24 hours; attached/public files are never touched. No schema change or migration was needed.
+- Edit workflow and public SEO/gallery behavior are unchanged. Added `tests/utils/blog-staging.test.ts` and `tests/api/blog-staging.test.ts` covering ownership isolation, cover/order/removal invariants, cleanup safety, ADMIN gating, no-article-before-final, retry preservation, and single-transaction association.
+
+---
+
+# Server-derived blog slugs — 2026-11-18
+
+- Root cause: `slugifyBlogTitle` stripped every non-ASCII character, so Arabic-only titles produced an empty slug and both create APIs rejected them with "Slug could not be generated from the title". The wizard has no slug field, so admins had no way to recover.
+- Replaced the helper with deterministic Arabic→Latin transliteration plus Unicode normalization, punctuation/repeater collapsing, and an empty result for untranslatable scripts. Added `server/utils/blog-slug.ts`: server-side uniqueness lookup, opaque fallback (`article-<hex>`) for empty results, numeric suffix collision resolution, and P2002 retry handling.
+- Both create APIs now ignore any client-supplied slug, generate it from the trusted trimmed title, and retry on unique-constraint races. Patch API no longer changes slugs, preserving URLs for drafts and published articles. Removed the manual slug input and validation from `BlogEditor`; the wizard was already slug-free. Whitespace-only titles are now rejected by trimmed schema validation.
+- Added tests for Arabic, mixed Arabic/Latin, diacritics/punctuation, symbols-only fallback, duplicate/concurrent titles, client-override rejection, draft/published slug stability, empty-title rejection, and staged-create slug derivation. No migration or data changes.
+
+---
+
+# Doctor photo handling and upload progress — 2026-11-18
+
+- Diagnosed the corrupt Manage Doctors photo: the stored PNG is a 72-byte truncated file; it has no valid local original/backup, so it cannot be restored safely. The file and doctor record were left untouched; an authorized ADMIN must re-upload from the original source.
+- Manage Doctors cards/list/detail drawer now detect image decode failures, show the neutral initial-avatar fallback, log a generic sanitized warning (no URL/path/ID), and expose an ADMIN-only "Replace photo" link to the edit page. Absent photos remain a distinct normal state. Doctor detail uses the same fallback and relabels the control "Replace photo".
+- Replaced the doctor-photo `$fetch` upload with browser-native XHR in `useAdminDashboard.ts`, preserving same-origin cookies. The detail form now shows real byte progress via `role="progressbar"`/`aria-valuenow`, live status, staged "Not saved yet" preview, success/failure/cancel/retry/dismiss states, duplicate-submission protection, and only presents the saved image after the server confirms and the new URL decodes.
+- Added `lib/doctor-photo.ts` and `tests/utils/doctor-photo.test.ts`. No schema, migration, storage behavior, or pre-existing doctor data was changed.
+
+---
+
+# Doctor panel restricted to calendar and sessions — 2026-11-18
+
+- Added `middleware/doctor-scope.ts` and applied it to every Doctor page. DOCTOR accounts can now reach only `/doctor` (redirect), `/doctor/calendar`, and `/doctor/session/*`; `/doctor/patients/*` and `/doctor/profile` redirect to the calendar. Admin routes remain blocked by `staff-only`/`admin-only` and ADMIN APIs by `requireAdmin`.
+- Removed Patients/Profile navigation and the incomplete-profile banner from both doctor layouts. Calendar is now the only Doctor navigation item; session entry remains available from appointment details.
+- Doctor booking APIs now return only the signed-in doctor’s appointments, include `sessionType` for ONLINE/IN_CLINIC labeling, and omit unused payment status from detail responses. Calendar events and detail dialog explicitly label appointment type; Join appears only for CONFIRMED ONLINE bookings inside the shared server-computed join window, with an in-clinic notice instead of a Join action.
+- Added `tests/api/doctor/bookings-scope.test.ts` covering doctor-scoped listing, cross-doctor detail denial, location type, payment-data omission, and non-doctor rejection. No schema, migration, appointment, patient, or session configuration changes.
+
+---
+
+# Doctor API scope and deterministic session-mode tests — 2026-11-18
+
+- Added `server/utils/doctor-scope.ts` and applied it immediately after `requireAuth(['DOCTOR'])` in all patient-list/profile/notes and doctor-profile/photo APIs. These endpoints now return the standard 403 “Forbidden” before any patient lookup; calendar, appointment-detail, session eligibility/token/admit endpoints remain unchanged. Direct API calls are denied even for patients with confirmed appointments.
+- Kept the minimum calendar fields (patient display name/photo, time, service, status, ONLINE/IN_CLINIC) and detail contact fields (name/email, time, service, status, location type); payment data was already removed from doctor detail responses.
+- Reworked the three time-window tests to mock the shared session-join mode via `tests/helpers/session-mode.ts` instead of reading/writing the local settings row. Each test now explicitly selects PRODUCTION (or TEST for the TEST-semantics test) and restores state per test. Runtime PRODUCTION/TEST rules in `lib/session-join.ts` are unchanged.
+- Added `tests/api/doctor/scope.test.ts` with no DB writes, proving DOCTOR is denied on all out-of-scope APIs and non-DOCTOR accounts remain denied by the role gate. No schema, migration, appointment, patient, payment, or session configuration changes.
+
+---
+
+# Doctor photo create-flow fix — 2026-11-28
+
+- Root cause: `pages/admin/doctors/index.vue` called `uploadDoctorPhoto()` in `submitAdd()` but never destructured it from `useAdminDashboard()`. The undefined reference threw synchronously, was swallowed by the create catch block, and showed “Doctor created, but photo upload failed”. No upload HTTP request was sent, so the user's `photo` stayed null in both admin and public APIs.
+- Added `uploadDoctorPhoto` to the page's composable destructuring and refreshed the doctors list after a successful upload so the card updates without a manual reload. The existing validated multipart endpoint, storage path, magic-byte checks, and public `/doctors/<file>` serving route are unchanged.
+- Added regression tests: `tests/utils/admin-doctor-photo-flow.test.ts` guards the create-flow wiring, `tests/api/admin/doctor-photo.test.ts` verifies admin-only persistence of original bytes and rejection of STAFF/invalid bytes with mocked I/O, and `tests/api/admin/doctor-photo-public.test.ts` verifies public API photo exposure with mocked Prisma. No schema, migration, or unrelated doctor fields changed.

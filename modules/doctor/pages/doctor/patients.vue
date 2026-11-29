@@ -11,7 +11,7 @@ import {
 
 definePageMeta({
   layout: 'doctor-layout',
-  middleware: ['auth', 'doctor-only'],
+  middleware: ['auth', 'doctor-only', 'doctor-scope'],
 })
 
 interface DoctorPatient {

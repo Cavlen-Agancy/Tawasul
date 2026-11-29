@@ -1,4 +1,4 @@
-import type { AdminBooking, AdminDoctor, AdminDoctorDetail, AvailabilitySlot, BlockedSlot, AdminPayment, PaymentsSummary, AdminStaffMember, AdminPatient, AdminPatientDetail, AdminSettings, AdminOverview, AdminSchedule, BlockedDate, PendingBooking } from './types'
+import type { AdminBooking, AdminDoctor, AdminDoctorDetail, AvailabilitySlot, BlockedSlot, AdminPayment, PaymentsSummary, AdminStaffMember, AdminPatient, AdminPatientDetail, AdminSettings, AdminOverview, AdminSchedule, BlockedDate, PendingBooking, PaymentException, PaymentGatewayStatus, AdminBlogPost, AdminBlogList, AdminBlogPostCreateInput, AdminBlogPostPatchInput, BlogStagingState } from './types'
 
 function formatDateISO(d: Date | string): string {
   // Calendar-day display: never construct a Date from a date-only string
@@ -20,6 +20,7 @@ export function useAdminDashboard() {
   const schedules = ref<AdminSchedule[]>([])
   const blockedDates = ref<BlockedDate[]>([])
   const pendingBookings = ref<PendingBooking[]>([])
+  const paymentExceptions = ref<PaymentException[]>([])
   const activeDoctors = ref<AdminDoctor[]>([])
   const bookings = ref<AdminBooking[]>([])
   const doctors = ref<AdminDoctor[]>([])
@@ -64,6 +65,7 @@ export function useAdminDashboard() {
       fetchSchedules(),
       fetchBlockedDates(),
       fetchPendingBookings(),
+      fetchPaymentExceptions(),
       fetchActiveDoctors(),
       fetchBookings(),
     ])
@@ -158,6 +160,13 @@ export function useAdminDashboard() {
     if (data) pendingBookings.value = data.bookings ?? []
   }
 
+  async function fetchPaymentExceptions() {
+    const data = await unwrap(() =>
+      $fetch<{ exceptions: PaymentException[] }>('/api/admin/bookings/exceptions'),
+    )
+    if (data) paymentExceptions.value = data.exceptions ?? []
+  }
+
   async function fetchBookings(filters: Record<string, string> = {}) {
     const data = await unwrap(() =>
       $fetch<{ bookings: AdminBooking[] }>('/api/admin/bookings', { query: filters }),
@@ -226,15 +235,23 @@ export function useAdminDashboard() {
     return null
   }
 
-  async function createDoctor(input: { name: string; email: string; phone?: string; bio?: string; specializations?: string[] }): Promise<boolean> {
+  async function createDoctor(input: {
+    name: string
+    email: string
+    password?: string
+    bio?: string
+    consultationPriceCents?: number
+    currency?: string
+    sessionDuration?: number
+  }): Promise<string | null> {
     const data = await unwrap(() =>
       $fetch<{ id: string }>('/api/admin/doctors', { method: 'POST', body: input }),
     )
-    if (data) {
+    if (data?.id) {
       await fetchDoctors()
-      return true
+      return data.id
     }
-    return false
+    return null
   }
 
   async function updateDoctor(id: string, input: Record<string, unknown>): Promise<boolean> {
@@ -249,6 +266,73 @@ export function useAdminDashboard() {
       return true
     }
     return false
+  }
+
+  async function uploadDoctorPhoto(id: string, file: File): Promise<string | null> {
+    const form = new FormData()
+    form.append('file', file)
+    const data = await unwrap(() =>
+      $fetch<{ photoUrl: string }>(`/api/admin/doctors/${id}/photo`, { method: 'POST', body: form }),
+    )
+    return data?.photoUrl ?? null
+  }
+
+  /**
+   * Browser-native XHR upload with real upload progress. $fetch exposes no
+   * upload progress; same-origin cookies and the existing authorization remain
+   * in force. AbortSignal is supported for cancellation.
+   */
+  function uploadDoctorPhotoWithProgress(
+    id: string,
+    file: File,
+    onProgress: (percent: number) => void,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const form = new FormData()
+      form.append('file', file)
+      const xhr = new XMLHttpRequest()
+      xhr.open('POST', `/api/admin/doctors/${id}/photo`, true)
+      xhr.withCredentials = true
+      xhr.responseType = 'text'
+
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable && event.total > 0) {
+          const percent = Math.max(0, Math.min(100, Math.round((event.loaded * 100) / event.total)))
+          onProgress(percent)
+        }
+      }
+      xhr.onload = () => {
+        let data: { photoUrl?: unknown } | null = null
+        try {
+          data = JSON.parse(xhr.responseText) as { photoUrl?: unknown }
+        } catch {
+          data = null
+        }
+        if (xhr.status >= 200 && xhr.status < 300 && typeof data?.photoUrl === 'string' && data.photoUrl) {
+          resolve(data.photoUrl)
+          return
+        }
+        const message = data && typeof data === 'object' && 'message' in data
+          ? (data as { message?: unknown }).message
+          : null
+        reject(new Error(typeof message === 'string' && message.trim()
+          ? message.trim()
+          : `Photo upload failed (HTTP ${xhr.status})`))
+      }
+      xhr.onerror = () => reject(new Error('Network error during photo upload'))
+      xhr.onabort = () => {
+        const error = new Error('Photo upload cancelled')
+        error.name = 'AbortError'
+        reject(error)
+      }
+      if (signal?.aborted) {
+        xhr.abort()
+        return
+      }
+      signal?.addEventListener('abort', () => xhr.abort(), { once: true })
+      xhr.send(form)
+    })
   }
 
   async function deleteDoctor(id: string): Promise<boolean> {
@@ -416,6 +500,17 @@ export function useAdminDashboard() {
     return null
   }
 
+  async function fetchPaymentGateway(): Promise<PaymentGatewayStatus | null> {
+    return unwrap(() => $fetch<PaymentGatewayStatus>('/api/admin/payment-gateway'))
+  }
+
+  async function updatePaymentGateway(input: Record<string, unknown>): Promise<PaymentGatewayStatus | null> {
+    return unwrap(() => $fetch<PaymentGatewayStatus>('/api/admin/payment-gateway', {
+      method: 'PATCH',
+      body: input,
+    }))
+  }
+
   async function fetchSessionJoinMode(): Promise<'PRODUCTION' | 'TEST' | null> {
     const data = await unwrap(() =>
       $fetch<{ mode: 'PRODUCTION' | 'TEST' }>('/api/admin/session-join-mode'),
@@ -447,12 +542,218 @@ export function useAdminDashboard() {
     return data
   }
 
+  async function fetchBlogPosts(page = 1, pageSize = 9): Promise<AdminBlogList | null> {
+    return unwrap(() =>
+      $fetch<AdminBlogList>('/api/admin/blog', { query: { page, pageSize } }),
+    )
+  }
+
+  async function fetchBlogPost(id: string): Promise<AdminBlogPost | null> {
+    return unwrap(() => $fetch<AdminBlogPost>(`/api/admin/blog/${id}`))
+  }
+
+  async function createBlogPost(input: AdminBlogPostCreateInput): Promise<AdminBlogPost | null> {
+    return unwrap(() => $fetch<AdminBlogPost>('/api/admin/blog', { method: 'POST', body: input }))
+  }
+
+  async function updateBlogPost(id: string, input: AdminBlogPostPatchInput): Promise<AdminBlogPost | null> {
+    return unwrap(() => $fetch<AdminBlogPost>(`/api/admin/blog/${id}`, { method: 'PATCH', body: input }))
+  }
+
+  async function deleteBlogPost(id: string): Promise<string | null> {
+    const data = await unwrap(() =>
+      $fetch<{ success: boolean; id?: string }>(`/api/admin/blog/${id}`, { method: 'DELETE' }),
+    )
+    if (!data?.success) return null
+    return data.id ?? id
+  }
+
+  async function setBlogCover(postId: string, imageId: string): Promise<AdminBlogPost | null> {
+    return unwrap(() =>
+      $fetch<AdminBlogPost>(`/api/admin/blog/${postId}/images/${imageId}`, {
+        method: 'PATCH',
+        body: { isCover: true },
+      }),
+    )
+  }
+
+  async function updateBlogImageAlt(postId: string, imageId: string, alt: string): Promise<AdminBlogPost | null> {
+    return unwrap(() =>
+      $fetch<AdminBlogPost>(`/api/admin/blog/${postId}/images/${imageId}`, {
+        method: 'PATCH',
+        body: { alt },
+      }),
+    )
+  }
+
+  async function deleteBlogImage(postId: string, imageId: string): Promise<AdminBlogPost | null> {
+    return unwrap(() =>
+      $fetch<AdminBlogPost>(`/api/admin/blog/${postId}/images/${imageId}`, { method: 'DELETE' }),
+    )
+  }
+
+  async function reorderBlogImages(postId: string, ids: string[]): Promise<AdminBlogPost | null> {
+    return unwrap(() =>
+      $fetch<AdminBlogPost>(`/api/admin/blog/${postId}/images/reorder`, {
+        method: 'PATCH',
+        body: { ids },
+      }),
+    )
+  }
+
+  async function fetchBlogStaging(): Promise<BlogStagingState | null> {
+    return unwrap(() => $fetch<BlogStagingState>('/api/admin/blog/staging'))
+  }
+
+  /** XHR is used so the browser exposes real upload progress for staged files. */
+  function uploadStagedBlogImageWithProgress(
+    file: File,
+    replaceId: string | undefined,
+    onProgress: (percent: number) => void,
+    signal?: AbortSignal,
+  ): Promise<BlogStagingState> {
+    return new Promise((resolve, reject) => {
+      const form = new FormData()
+      form.append('file', file)
+      if (replaceId) form.append('replaceImageId', replaceId)
+      const xhr = new XMLHttpRequest()
+      xhr.open('POST', '/api/admin/blog/staging', true)
+      xhr.withCredentials = true
+      xhr.responseType = 'text'
+
+      xhr.upload.onprogress = (progressEvent) => {
+        if (progressEvent.lengthComputable && progressEvent.total > 0) {
+          onProgress(Math.max(0, Math.min(100, Math.round((progressEvent.loaded * 100) / progressEvent.total))))
+        }
+      }
+      xhr.onload = () => {
+        let data: BlogStagingState | null = null
+        try {
+          data = JSON.parse(xhr.responseText) as BlogStagingState
+        } catch {
+          data = null
+        }
+        if (xhr.status >= 200 && xhr.status < 300 && data?.images) {
+          resolve(data)
+          return
+        }
+        const message = (data as unknown as { message?: string } | null)?.message
+        reject(new Error(message || `Staged upload failed (HTTP ${xhr.status})`))
+      }
+      xhr.onerror = () => reject(new Error('Network error during staged upload'))
+      xhr.onabort = () => {
+        const error = new Error('Staged upload cancelled')
+        error.name = 'AbortError'
+        reject(error)
+      }
+      if (signal?.aborted) {
+        xhr.abort()
+        return
+      }
+      signal?.addEventListener('abort', () => xhr.abort(), { once: true })
+      xhr.send(form)
+    })
+  }
+
+  async function patchStagedBlogImage(
+    imageId: string,
+    input: { alt?: string; isCover?: boolean },
+  ): Promise<BlogStagingState | null> {
+    return unwrap(() => $fetch<BlogStagingState>(`/api/admin/blog/staging/${imageId}`, {
+      method: 'PATCH',
+      body: input,
+    }))
+  }
+
+  async function deleteStagedBlogImage(imageId: string): Promise<BlogStagingState | null> {
+    return unwrap(() => $fetch<BlogStagingState>(`/api/admin/blog/staging/${imageId}`, { method: 'DELETE' }))
+  }
+
+  async function reorderStagedBlogImages(ids: string[]): Promise<BlogStagingState | null> {
+    return unwrap(() => $fetch<BlogStagingState>('/api/admin/blog/staging/reorder', {
+      method: 'PATCH',
+      body: { ids },
+    }))
+  }
+
+  async function discardBlogStaging(): Promise<boolean> {
+    const result = await unwrap(() => $fetch<{ success: boolean }>('/api/admin/blog/staging', { method: 'DELETE' }))
+    return result?.success ?? false
+  }
+
+  async function createBlogPostFromStaging(input: AdminBlogPostCreateInput & { coverImageId: string }): Promise<AdminBlogPost | null> {
+    return unwrap(() => $fetch<AdminBlogPost>('/api/admin/blog/staging/create', {
+      method: 'POST',
+      body: input,
+    }))
+  }
+
+  /**
+   * Browser-native upload with real XHR upload progress. $fetch does not expose
+   * upload progress; same-origin cookies and the existing authorization remain
+   * in force. The caller may abort via an AbortSignal.
+   */
+  function uploadBlogImageWithProgress(
+    id: string,
+    file: File,
+    options: { alt?: string; replaceImageId?: string; replaceLegacy?: boolean },
+    onProgress: (percent: number) => void,
+    signal?: AbortSignal,
+  ): Promise<AdminBlogPost> {
+    return new Promise((resolve, reject) => {
+      const form = new FormData()
+      form.append('file', file)
+      if (options.alt) form.append('alt', options.alt)
+      if (options.replaceImageId) form.append('replaceImageId', options.replaceImageId)
+      if (options.replaceLegacy) form.append('replaceLegacy', 'true')
+      const xhr = new XMLHttpRequest()
+      xhr.open('POST', `/api/admin/blog/${id}/images`, true)
+      xhr.withCredentials = true
+      xhr.responseType = 'text'
+
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable && event.total > 0) {
+          onProgress(Math.max(0, Math.min(100, Math.round((event.loaded * 100) / event.total))))
+        }
+      }
+      xhr.onload = () => {
+        let data: AdminBlogPost | null = null
+        try {
+          data = JSON.parse(xhr.responseText) as AdminBlogPost
+        } catch {
+          data = null
+        }
+        if (xhr.status >= 200 && xhr.status < 300 && data?.id) {
+          resolve(data)
+          return
+        }
+        const message = (data as unknown as { message?: string } | null)?.message
+        reject(new Error(message || `Image upload failed (HTTP ${xhr.status})`))
+      }
+      xhr.onerror = () => reject(new Error('Network error during image upload'))
+      xhr.onabort = () => {
+        const error = new Error('Image upload cancelled')
+        error.name = 'AbortError'
+        reject(error)
+      }
+
+      if (signal?.aborted) {
+        xhr.abort()
+        return
+      }
+      signal?.addEventListener('abort', () => xhr.abort(), { once: true })
+      xhr.send(form)
+    })
+  }
+
   return {
     schedules,
     activeSchedules,
     blockedDates,
     upcomingBlockedDates,
     pendingBookings,
+    paymentExceptions,
+    fetchPaymentExceptions,
     activeDoctors,
     bookings,
     doctors,
@@ -479,6 +780,8 @@ export function useAdminDashboard() {
     fetchDoctor,
     createDoctor,
     updateDoctor,
+    uploadDoctorPhoto,
+    uploadDoctorPhotoWithProgress,
     deleteDoctor,
     fetchAvailability,
     updateAvailability,
@@ -500,10 +803,29 @@ export function useAdminDashboard() {
     settings,
     fetchSettings,
     updateSettings,
+    fetchPaymentGateway,
+    updatePaymentGateway,
     fetchSessionJoinMode,
     updateSessionJoinMode,
     overview,
     fetchOverview,
     fetchBooking,
+    fetchBlogPosts,
+    fetchBlogPost,
+    createBlogPost,
+    updateBlogPost,
+    deleteBlogPost,
+    setBlogCover,
+    updateBlogImageAlt,
+    deleteBlogImage,
+    reorderBlogImages,
+    uploadBlogImageWithProgress,
+    fetchBlogStaging,
+    uploadStagedBlogImageWithProgress,
+    patchStagedBlogImage,
+    deleteStagedBlogImage,
+    reorderStagedBlogImages,
+    discardBlogStaging,
+    createBlogPostFromStaging,
   }
 }

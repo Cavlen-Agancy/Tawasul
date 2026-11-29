@@ -83,8 +83,9 @@ describe('GET /api/admin/settings', () => {
       url: '/api/admin/settings',
       context: staffContext(staffId, [{ resource: 'SETTINGS', action: 'READ' }]),
     })) as { paymentGatewayKey: string; paymentGatewaySecret: string }
-    expect(res.paymentGatewayKey).toBe('****3456')
-    expect(res.paymentGatewaySecret).toBe('****7654')
+    expect(res).not.toHaveProperty('paymentGatewayKey')
+    expect(res).not.toHaveProperty('paymentGatewaySecret')
+    expect(res).not.toHaveProperty('paymentGateway')
   })
 })
 
@@ -230,7 +231,7 @@ describe('PATCH /api/admin/settings', () => {
     })) as { platformName: string; paymentGatewayKey: string }
 
     expect(res.platformName).toBe('Tawasul Academy Test')
-    expect(res.paymentGatewayKey).toBe('****3456')
+    expect(res).not.toHaveProperty('paymentGatewayKey')
 
     const stored = await prisma.settings.findUnique({ where: { id: 'singleton' } })
     expect(stored?.paymentGatewayKey).toBe('sk_live_abcdef123456')

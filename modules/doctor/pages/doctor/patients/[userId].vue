@@ -13,7 +13,7 @@ import DoctorSessionNote from '~/components/doctor/session-note.vue'
 
 definePageMeta({
   layout: 'doctor-layout',
-  middleware: ['auth', 'doctor-only'],
+  middleware: ['auth', 'doctor-only', 'doctor-scope'],
 })
 
 interface SessionNote {

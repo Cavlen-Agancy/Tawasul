@@ -42,6 +42,7 @@ export default defineEventHandler(async (event) => {
       endTime: b.endTime,
       service: b.service,
       status: b.status,
+      sessionType: b.sessionType,
     })),
   }
 })

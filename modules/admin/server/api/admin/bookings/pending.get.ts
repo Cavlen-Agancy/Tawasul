@@ -6,8 +6,10 @@ import { formatDateUTC } from '~/server/utils/availability'
 export default defineEventHandler(async (event) => {
   await requirePermission(event, 'APPOINTMENTS', 'READ')
 
+  // Legacy assignment queue only. Doctor-selected online bookings stay PENDING
+  // while payment is unverified and must never be offered for reassignment.
   const bookings = await prisma.booking.findMany({
-    where: { status: 'PENDING' },
+    where: { status: 'PENDING', doctorId: null },
     orderBy: { date: 'asc' },
     include: {
       user: { select: { name: true, email: true, phone: true } },

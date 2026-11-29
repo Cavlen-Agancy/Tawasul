@@ -1,9 +1,12 @@
 import { defineEventHandler, createError } from 'h3'
 import { prisma } from '~/server/utils/prisma'
 import { requireAuth } from '~/server/utils/auth'
+import { denyDoctorApiScope } from '~/server/utils/doctor-scope'
 
 export default defineEventHandler(async (event) => {
   const auth = requireAuth(event, ['DOCTOR'])
+
+  denyDoctorApiScope()
 
   const user = await prisma.user.findUnique({
     where: { id: auth.userId },

@@ -1,4 +1,5 @@
 import { getServerRuntimeConfig } from '~/server/utils/runtime'
+import { getActivePaymentConfig } from '~/server/utils/payment-config'
 
 export interface PaymentSession {
   paymentUrl?: string
@@ -15,15 +16,16 @@ function isConfiguredKey(value: string | undefined | null): boolean {
   return value.length > 10
 }
 
-export function paymentGatewayConfigured(): boolean {
+export async function paymentGatewayConfigured(): Promise<boolean> {
+  const active = await getActivePaymentConfig()
+  if (active.source === 'database') {
+    return isConfiguredKey(active.apiKey)
+      && (active.provider !== 'paymob' || isConfiguredKey(active.integrationId))
+  }
   const config = getServerRuntimeConfig()
-  const gateway = config?.paymentGateway ?? process.env.PAYMENT_GATEWAY
-  if (!gateway) return false
-
-  if (gateway === 'stripe') {
+  if (active.provider === 'stripe') {
     return isConfiguredKey(config?.stripeSecretKey ?? process.env.STRIPE_SECRET_KEY)
   }
-
   return (
     isConfiguredKey(config?.paymobApiKey ?? process.env.PAYMOB_API_KEY) &&
     isConfiguredKey((config?.paymobIntegrationId ?? process.env.PAYMOB_INTEGRATION_ID) as string)
@@ -31,49 +33,49 @@ export function paymentGatewayConfigured(): boolean {
 }
 
 /**
- * Initiates a payment session for a booking.
- * Returns { paymentUrl } for Paymob, { clientSecret } for Stripe.
- * When the gateway is not properly configured (placeholder keys), falls back to a
- * local mock payment URL so the end-to-end flow stays testable in development.
+ * Initiates a payment session using the authoritative admin-managed config.
+ * Environment variables are only a bootstrap fallback when no complete DB
+ * configuration exists. Placeholder keys still use the local mock URL.
  */
 export async function createPaymentSession(input: {
   bookingId: string
   amount: number
   currency: string
 }): Promise<PaymentSession> {
+  const active = await getActivePaymentConfig()
   const config = getServerRuntimeConfig()
-  const gateway = config?.paymentGateway ?? process.env.PAYMENT_GATEWAY
-  if (!gateway) {
+  if (active.source === 'environment' && !config?.paymentGateway && !process.env.PAYMENT_GATEWAY) {
     throw createPaymentError('Payment gateway not configured')
   }
-
   const appUrl = config?.public?.appUrl ?? process.env.APP_URL ?? 'http://localhost:3000'
+  const mockUrl = `/api/payment/dev/complete?bookingId=${encodeURIComponent(input.bookingId)}`
 
-  if (gateway === 'stripe') {
-    const secretKey = config?.stripeSecretKey ?? process.env.STRIPE_SECRET_KEY
-    if (!isConfiguredKey(secretKey)) {
-      return {
-        paymentUrl: `/api/payment/dev/complete?bookingId=${encodeURIComponent(input.bookingId)}`,
-      }
-    }
-    return createStripeSession(input, secretKey as string, appUrl)
-  }
-
-  // Paymob
-  const apiKey = config?.paymobApiKey ?? process.env.PAYMOB_API_KEY
-  const integrationId = config?.paymobIntegrationId ?? process.env.PAYMOB_INTEGRATION_ID
-  if (!isConfiguredKey(apiKey) || !isConfiguredKey(integrationId as string)) {
-    return {
-      paymentUrl: `/api/payment/dev/complete?bookingId=${encodeURIComponent(input.bookingId)}`,
+  // Explicit DB mode must agree with the credential type; never infer mode
+  // from the key prefix alone.
+  if (active.source === 'database' && active.provider === 'stripe') {
+    const expected = active.mode === 'LIVE' ? 'sk_live_' : 'sk_test_'
+    if (!active.apiKey.startsWith(expected)) {
+      throw createPaymentError('Stripe credentials do not match the configured mode')
     }
   }
-  return createPaymobSession(input, apiKey as string, integrationId as string, appUrl)
+
+  if (active.provider === 'stripe') {
+    if (!isConfiguredKey(active.apiKey)) return { paymentUrl: mockUrl }
+    return createStripeSession(input, active.apiKey, appUrl)
+  }
+
+  if (!isConfiguredKey(active.apiKey) || !isConfiguredKey(active.integrationId)) {
+    return { paymentUrl: mockUrl }
+  }
+  return createPaymobSession(input, active.apiKey, active.integrationId, appUrl)
 }
 
 async function createStripeSession(input: { bookingId: string; amount: number; currency: string }, secretKey: string, appUrl: string): Promise<PaymentSession> {
   const { default: Stripe } = await import('stripe')
   const stripe = new Stripe(secretKey)
   const amountCents = Math.round(input.amount * 100)
+  // Hosted Checkout only: the patient is redirected to Stripe's session URL.
+  // Embedded Checkout (clientSecret) is deliberately not used.
   const session = await stripe.checkout.sessions.create({
     mode: 'payment',
     payment_method_types: ['card'],
@@ -91,9 +93,11 @@ async function createStripeSession(input: { bookingId: string; amount: number; c
     success_url: `${appUrl}/booking/success?bookingId=${encodeURIComponent(input.bookingId)}`,
     cancel_url: `${appUrl}/booking/failed?bookingId=${encodeURIComponent(input.bookingId)}`,
   })
-  return {
-    clientSecret: (session as { client_secret?: string }).client_secret ?? session.id,
+  const paymentUrl = (session as { url?: string | null }).url
+  if (!paymentUrl) {
+    throw createPaymentError('Stripe Checkout URL unavailable')
   }
+  return { paymentUrl }
 }
 
 async function createPaymobSession(

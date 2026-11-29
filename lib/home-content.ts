@@ -16,6 +16,7 @@ export const homeNavItems = [
   { label: 'البرامج التدريبية', href: '#training' },
   { label: 'لماذا تواصل؟', href: '#why-us' },
   { label: 'الأسئلة الشائعة', href: '#faq' },
+  { label: 'المقالات', href: 'blog' },
   { label: 'اتصل بنا', href: '#contact' },
 ] as const
 

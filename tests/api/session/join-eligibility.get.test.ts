@@ -1,8 +1,13 @@
-import { describe, expect, it, vi, afterAll } from 'vitest'
+import { describe, expect, it, vi, afterAll, beforeEach } from 'vitest'
 import handler from '~/modules/session/server/api/session/join-eligibility.get'
-import { prisma } from '~/server/utils/prisma'
 import { createApiEvent } from '../helpers'
 import { createPatient, createBookedFixture, deletePatientBookingFixture, deletePatient } from '../patient/helpers'
+
+const { modeRef } = vi.hoisted(() => ({ modeRef: { value: 'PRODUCTION' as 'PRODUCTION' | 'TEST' } }))
+vi.mock('~/server/utils/session-join-mode', async () => {
+  const { makeSessionModeMock } = await import('../helpers/session-mode')
+  return makeSessionModeMock(modeRef)
+})
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0')
@@ -32,6 +37,8 @@ interface EligibilityResponse {
 }
 
 describe('GET /api/session/join-eligibility', () => {
+  beforeEach(() => { modeRef.value = 'PRODUCTION' })
+
   afterAll(() => {
     vi.restoreAllMocks()
   })
@@ -90,17 +97,8 @@ describe('GET /api/session/join-eligibility', () => {
   })
 
   it('TEST mode relaxes only the clock in eligibility responses', async () => {
+    modeRef.value = 'TEST'
     useFixedNow()
-    const settings = await prisma.settings.findUnique({
-      where: { id: 'singleton' },
-      select: { sessionJoinMode: true },
-    })
-    const previousMode = settings?.sessionJoinMode ?? 'PRODUCTION'
-    await prisma.settings.update({
-      where: { id: 'singleton' },
-      data: { sessionJoinMode: 'TEST' },
-    })
-
     const patient = await createPatient({ email: `elig-test-${Date.now()}@test.com` })
     const now = new Date()
     const ended = await createBookedFixture(patient, {
@@ -115,10 +113,6 @@ describe('GET /api/session/join-eligibility', () => {
       expect(res).not.toHaveProperty('mode')
       expect(res.eligibility.find((e) => e.bookingId === ended.bookingId)?.canJoin).toBe(true)
     } finally {
-      await prisma.settings.update({
-        where: { id: 'singleton' },
-        data: { sessionJoinMode: previousMode },
-      }).catch(() => undefined)
       vi.restoreAllMocks()
       await deletePatientBookingFixture(ended, patient)
     }

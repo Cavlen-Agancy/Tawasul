@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CalendarDays, CreditCard, LayoutDashboard, LogOut, Menu as MenuIcon, Settings, Stethoscope, Users, UserCog } from 'lucide-vue-next'
+import { BookOpen, CalendarDays, CreditCard, LayoutDashboard, LogOut, Menu as MenuIcon, Settings, Stethoscope, Users, UserCog } from 'lucide-vue-next'
 
 // Admin panel is English-only → force LTR, overriding global RTL (nuxt.config + default layout)
 useHead({
@@ -65,6 +65,13 @@ const navItems: NavItem[] = [
     icon: UserCog,
     dataTestId: 'nav-admin-staff',
     resource: 'STAFF',
+  },
+  {
+    label: 'Blog',
+    to: '/admin/blog',
+    icon: BookOpen,
+    dataTestId: 'nav-admin-blog',
+    resource: 'SETTINGS',
   },
   {
     label: 'Settings',
