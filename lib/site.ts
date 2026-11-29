@@ -8,7 +8,7 @@ export const siteConfig = {
     nameAr: 'أكاديمية تواصل',
     nameEn: 'Tawasul Academy',
     sloganAr: 'نتواصل · نفهم · نساند',
-    logoSrc: '/logo.png',
+    logoSrc: '/img/logo.webp',
   },
   contact: {
     // Filled from DB at runtime; fallbacks are empty on purpose.

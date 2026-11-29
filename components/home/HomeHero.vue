@@ -125,7 +125,7 @@ function handleBooking(overrideMode?: 'online' | 'in-person') {
       <!-- Background image covering the entire remaining viewport height below navbar -->
       <div
         class="hero-bg-zoom pointer-events-none absolute inset-0 h-full w-full bg-cover bg-center bg-no-repeat"
-        style="background-image: url('/hero.png');"
+        style="background-image: url('/img/hero.webp');"
         aria-hidden="true"
       />
 
@@ -323,7 +323,7 @@ function handleBooking(overrideMode?: 'online' | 'in-person') {
           <!-- Background Image with slow zoom -->
           <div class="relative h-64 w-full overflow-hidden">
             <img
-              src="/hero.png"
+              src="/img/hero.webp"
               alt="أكاديمية تواصل — جلسة استشارية"
               class="hero-bg-zoom h-full w-full object-cover object-[center_20%]"
               loading="eager"

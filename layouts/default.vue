@@ -21,21 +21,7 @@ watch(() => route.fullPath, () => {
 
 useHead({
   htmlAttrs: { dir: 'rtl', lang: 'ar' },
-  link: [
-    {
-      rel: 'preconnect',
-      href: 'https://fonts.googleapis.com',
-    },
-    {
-      rel: 'preconnect',
-      href: 'https://fonts.gstatic.com',
-      crossorigin: '',
-    },
-    {
-      rel: 'stylesheet',
-      href: 'https://fonts.googleapis.com/css2?family=Almarai:wght@300;400;700;800&display=swap',
-    },
-  ],
+  // Almarai is self-hosted via assets/css/fonts.css (loaded globally in nuxt.config).
 })
 
 const year = 2026

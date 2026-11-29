@@ -170,6 +170,7 @@ export default defineNuxtConfig({
   // CSS
   // ─────────────────────────────────────────
   css: [
+    '~/assets/css/fonts.css',
     '~/assets/css/main.css',
   ],
 
@@ -202,18 +203,13 @@ export default defineNuxtConfig({
       ],
       link: [
         { rel: 'icon', type: 'image/png', href: '/favicon.png' },
+        // Fonts are self-hosted (assets/css/fonts.css -> /fonts/*.woff2); preload the primary face.
         {
-          rel: 'preconnect',
-          href: 'https://fonts.googleapis.com',
-        },
-        {
-          rel: 'preconnect',
-          href: 'https://fonts.gstatic.com',
+          rel: 'preload',
+          as: 'font',
+          type: 'font/woff2',
+          href: '/fonts/IBMPlexSansArabic-400-arabic.woff2',
           crossorigin: '',
-        },
-        {
-          rel: 'stylesheet',
-          href: 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Inter:wght@400;500;600;700&display=swap',
         },
       ],
       htmlAttrs: {
@@ -223,6 +219,18 @@ export default defineNuxtConfig({
         'data-theme': 'dark',
       },
     },
+  },
+
+  // ─────────────────────────────────────────
+  // Route Rules (static asset caching)
+  // NOTE: no HTML caching for '/' — plugins/auth.ts runs fetchMe() during SSR,
+  // so the homepage HTML is per-user (nav login state) and must not be shared.
+  // ─────────────────────────────────────────
+  routeRules: {
+    '/img/**': { headers: { 'cache-control': 'public, max-age=2592000, immutable' } },
+    '/fonts/**': { headers: { 'cache-control': 'public, max-age=2592000, immutable' } },
+    '/cover.jpeg': { headers: { 'cache-control': 'public, max-age=2592000' } },
+    '/favicon.png': { headers: { 'cache-control': 'public, max-age=2592000' } },
   },
 
   // ─────────────────────────────────────────

@@ -20,6 +20,10 @@ useHead({
     },
     { property: 'og:locale', content: 'ar_EG' },
   ],
+  link: [
+    // LCP image: preload only the hero (slideshow/course images load after)
+    { rel: 'preload', as: 'image', href: '/img/hero.webp', type: 'image/webp' },
+  ],
   htmlAttrs: { dir: 'rtl', lang: 'ar' },
 })
 
@@ -27,10 +31,10 @@ useHead({
 // Hero Background Slideshow
 // ==========================================
 const heroImages = [
-  '/hero.png',
-  '/1.jpeg',
-  '/2.jpeg',
-  '/3.jpeg',
+  '/img/hero.webp',
+  '/img/1.webp',
+  '/img/2.webp',
+  '/img/3.webp',
 ]
 
 const currentImageIndex = ref(0)
@@ -186,21 +190,21 @@ interface TrainingCourse {
 const courses: TrainingCourse[] = [
   {
     id: 'course-1',
-    image: '/1.jpeg',
+    image: '/img/1.webp',
     badge: 'أطفال وآباء',
     title: 'تهيئة الطفل لمراحل النمو',
     description: 'برنامج تدريبي للآباء والأمهات لفهم احتياجات الطفل النفسية وتوجيه سلوكه بأساليب حديثة وفعّالة.',
   },
   {
     id: 'course-2',
-    image: '/2.jpeg',
+    image: '/img/2.webp',
     badge: 'أزواج ومقبلون',
     title: 'بناء علاقة زوجية أقوى',
     description: 'دورة إرشادية متخصصة للأزواج لتعزيز التواصل الفعّال وحل الخلافات وبناء أسرة قائمة على الاحترام والمودة.',
   },
   {
     id: 'course-3',
-    image: '/3.jpeg',
+    image: '/img/3.webp',
     badge: 'جلسات فردية',
     title: 'رحلتك نحو التوازن النفسي',
     description: 'برنامج تدريبي فردي لإدارة التوتر والقلق وبناء المرونة الذاتية في مواجهة ضغوط الحياة اليومية.',
