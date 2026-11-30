@@ -400,7 +400,7 @@ async function submitAdd() {
           toast({ title: 'Doctor created, but photo upload failed', variant: 'destructive' })
         }
       }
-      toast({ title: 'Doctor created. Credentials sent to their email.', variant: 'success' })
+      toast({ title: 'Doctor created.', variant: 'success' })
       addOpen.value = false
       addForm.value = { name: '', email: '', password: '', price: '0', currency: 'EGP', duration: 60, bio: '' }
       addPhoto.value = null
@@ -1404,7 +1404,7 @@ onMounted(() => {
           <DialogHeader>
             <DialogTitle>Bulk Add Doctors</DialogTitle>
             <DialogDescription class="text-xs leading-relaxed mt-1">
-              Add multiple doctors at once. Login credentials will be emailed to each doctor automatically.
+              Add multiple doctors at once. Share each doctor's login credentials with them directly.
             </DialogDescription>
           </DialogHeader>
 
@@ -1493,7 +1493,7 @@ onMounted(() => {
           <DialogHeader>
             <DialogTitle>Add Doctor</DialogTitle>
             <DialogDescription class="text-xs leading-relaxed mt-1">
-              These credentials will be emailed to the doctor.<br />
+              Share these login credentials with the doctor directly.<br />
               They can complete their profile after logging in.
             </DialogDescription>
           </DialogHeader>
