@@ -38,7 +38,7 @@ const canonical = computed(() => absoluteUrl(baseUrl.value, `/blog/${slug.value}
 
 useHead(() => {
   const a = article.value
-  const title = a ? `${a.title} — أكاديمية تواصل` : 'مقال غير موجود — أكاديمية تواصل'
+  const title = a ? `${a.title} — تواصل أكاديمي` : 'مقال غير موجود — تواصل أكاديمي'
   const description = a?.excerpt ?? 'لم يتم العثور على المقال المطلوب.'
   const socialImage = a?.coverImage ?? a?.images[0]?.url ?? null
   return {
@@ -131,7 +131,7 @@ if (error.value && import.meta.server) {
         data-testid="article-cover-fallback"
       >
         <BookOpen class="size-10 text-primary/70" aria-hidden="true" />
-        <p class="mt-3 text-sm font-semibold text-foreground">مقال من مدونة أكاديمية تواصل</p>
+        <p class="mt-3 text-sm font-semibold text-foreground">مقال من مدونة تواصل أكاديمي</p>
         <p class="mt-1 text-xs text-muted-foreground">لا تحتوي هذه المقالة على صور مرفقة.</p>
       </div>
 

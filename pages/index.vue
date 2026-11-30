@@ -30,7 +30,7 @@ useHead(() => ({
     { property: 'og:description', content: t('meta.homeOgDesc') },
     { property: 'og:locale', content: siteLocale.value === 'ar' ? 'ar_EG' : 'en_US' },
     { property: 'og:image', content: socialImage.value },
-    { property: 'og:image:alt', content: 'أكاديمية تواصل — جلسة استشارية' },
+    { property: 'og:image:alt', content: 'تواصل أكاديمي — جلسة استشارية' },
     { name: 'twitter:card', content: 'summary_large_image' },
     { name: 'twitter:title', content: t('meta.homeTitle') },
     { name: 'twitter:description', content: t('meta.homeOgDesc') },

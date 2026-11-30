@@ -25,7 +25,7 @@ export function useSiteSettings() {
   const whatsappRaw = computed(() => data.value?.whatsappNumber || siteConfig.contact.whatsappFallback)
 
   const whatsappUrl = computed(() =>
-    buildWhatsappUrl(whatsappRaw.value, 'مرحبًا، أرغب في الاستفسار عن جلسات أكاديمية تواصل'),
+    buildWhatsappUrl(whatsappRaw.value, 'مرحبًا، أرغب في الاستفسار عن جلسات تواصل أكاديمي'),
   )
   const phoneHref = computed(() => toTelHref(phone.value))
 

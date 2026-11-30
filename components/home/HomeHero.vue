@@ -324,7 +324,7 @@ function handleBooking(overrideMode?: 'online' | 'in-person') {
           <div class="relative h-64 w-full overflow-hidden">
             <img
               src="/img/hero.webp"
-              alt="أكاديمية تواصل — جلسة استشارية"
+              alt="تواصل أكاديمي — جلسة استشارية"
               class="hero-bg-zoom h-full w-full object-cover object-[center_20%]"
               loading="eager"
             >

@@ -27,7 +27,7 @@ export function organizationJsonLd(info: OrganizationInfo) {
     url: `${url}/`,
     logo: absoluteUrl(url, info.logoPath),
     image: absoluteUrl(url, '/img/hero.webp'),
-    description: 'أكاديمية تواصل — استشارات نفسية وتربوية وأسرية وتخاطب، أونلاين وحضوريًا بسرية تامة.',
+    description: 'تواصل أكاديمي — استشارات نفسية وتربوية وأسرية وتخاطب، أونلاين وحضوريًا بسرية تامة.',
     medicalSpecialty: ['Psychiatric', 'Psychological', 'SpeechPathology'],
     areaServed: { '@type': 'Country', name: 'EG' },
     availableLanguage: ['ar', 'en'],

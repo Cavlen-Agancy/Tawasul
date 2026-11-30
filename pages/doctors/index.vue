@@ -42,18 +42,18 @@ const directoryStructuredData = computed(() => doctorsItemListJsonLd(
     priceLabel: configuredPriceLabel(doctor.effectivePriceCents, doctor.currency),
   })),
   baseUrl.value,
-  'أطباء أكاديمية تواصل',
+  'أطباء تواصل أكاديمي',
 ))
 
 useHead(() => ({
-  title: 'الأطباء والأخصائيون — أكاديمية تواصل',
+  title: 'الأطباء والأخصائيون — تواصل أكاديمي',
   meta: [
-    { name: 'description', content: 'قائمة أطباء وأخصائيي أكاديمية تواصل: استشارات نفسية وأسرية وتربوية وتخاطب، أونلاين وحضوريًا، مع سعر الجلسة لكل طبيب.' },
+    { name: 'description', content: 'قائمة أطباء وأخصائيي تواصل أكاديمي: استشارات نفسية وأسرية وتربوية وتخاطب، أونلاين وحضوريًا، مع سعر الجلسة لكل طبيب.' },
     { property: 'og:type', content: 'website' },
     { property: 'og:site_name', content: siteConfig.brand.nameAr },
     { property: 'og:url', content: canonical.value },
-    { property: 'og:title', content: 'الأطباء والأخصائيون — أكاديمية تواصل' },
-    { property: 'og:description', content: 'تعرّف على أطباء وأخصائيي أكاديمية تواصل واحجز جلستك أونلاين أو حضوريًا.' },
+    { property: 'og:title', content: 'الأطباء والأخصائيون — تواصل أكاديمي' },
+    { property: 'og:description', content: 'تعرّف على أطباء وأخصائيي تواصل أكاديمي واحجز جلستك أونلاين أو حضوريًا.' },
     { property: 'og:image', content: `${baseUrl.value}/img/hero.webp` },
     { property: 'og:locale', content: siteLocale.value === 'ar' ? 'ar_EG' : 'en_US' },
     { name: 'twitter:card', content: 'summary_large_image' },

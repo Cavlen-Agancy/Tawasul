@@ -75,12 +75,12 @@ const canonical = computed(() => absoluteUrl(
 
 useHead(() => ({
   title: page.value > 1
-    ? `مدونة أكاديمية تواصل — الصفحة ${page.value}`
-    : 'مدونة أكاديمية تواصل — مقالات ونصائح',
+    ? `مدونة تواصل أكاديمي — الصفحة ${page.value}`
+    : 'مدونة تواصل أكاديمي — مقالات ونصائح',
   meta: [
-    { name: 'description', content: 'مقالات أكاديمية تواصل حول الصحة النفسية والعلاج الأسري والاستشارات، يكتبها فريق الأكاديمية.' },
-    { property: 'og:title', content: page.value > 1 ? `مدونة أكاديمية تواصل — الصفحة ${page.value}` : 'مدونة أكاديمية تواصل' },
-    { property: 'og:description', content: 'مقالات وقراءات مختارة من فريق أكاديمية تواصل.' },
+    { name: 'description', content: 'مقالات تواصل أكاديمي حول الصحة النفسية والعلاج الأسري والاستشارات، يكتبها فريق الأكاديمية.' },
+    { property: 'og:title', content: page.value > 1 ? `مدونة تواصل أكاديمي — الصفحة ${page.value}` : 'مدونة تواصل أكاديمي' },
+    { property: 'og:description', content: 'مقالات وقراءات مختارة من فريق تواصل أكاديمي.' },
     { property: 'og:type', content: 'website' },
     { property: 'og:url', content: canonical.value },
     { property: 'og:image', content: `${String(baseUrl.value).replace(/\/$/, '')}/img/hero.webp` },
@@ -105,7 +105,7 @@ useHead(() => ({
       <div class="relative max-w-3xl">
         <div class="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary">
           <BookOpen class="size-3.5" aria-hidden="true" />
-          مدونة أكاديمية تواصل
+          مدونة تواصل أكاديمي
         </div>
         <h1 class="mt-5 text-3xl font-extrabold leading-tight tracking-tight text-foreground sm:text-4xl lg:text-[2.9rem]">
           قراءات تساعدك على فهم نفسك ومن حولك

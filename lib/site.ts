@@ -5,7 +5,7 @@
 
 export const siteConfig = {
   brand: {
-    nameAr: 'أكاديمية تواصل',
+    nameAr: 'تواصل أكاديمي',
     nameEn: 'Tawasul Academy',
     sloganAr: 'نتواصل · نفهم · نساند',
     logoSrc: '/img/logo.webp',

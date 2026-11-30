@@ -350,7 +350,7 @@ export const patientCopyAr: PatientCopy = {
     } as Record<string, string>,
   },
   layout: {
-    brand: 'أكاديمية تواصل',
+    brand: 'تواصل أكاديمي',
     appointments: 'مواعيدي',
     payments: 'مدفوعاتي',
     profile: 'ملفي الشخصي',
