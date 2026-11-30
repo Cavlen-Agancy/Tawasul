@@ -232,10 +232,17 @@ export default defineNuxtConfig({
   // so the homepage HTML is per-user (nav login state) and must not be shared.
   // ─────────────────────────────────────────
   routeRules: {
+    // Hashed build assets and timestamped uploads never change under the same
+    // URL, so they can be cached hard.
+    '/_nuxt/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } },
+    '/doctors/**': { headers: { 'cache-control': 'public, max-age=2592000' } },
     '/img/**': { headers: { 'cache-control': 'public, max-age=2592000, immutable' } },
     '/fonts/**': { headers: { 'cache-control': 'public, max-age=2592000, immutable' } },
     '/cover.jpeg': { headers: { 'cache-control': 'public, max-age=2592000' } },
     '/favicon.png': { headers: { 'cache-control': 'public, max-age=2592000' } },
+    // Everything else (SSR HTML, API): always revalidate. HTML is per-user and
+    // a cached copy also pins the visitor to an old JS bundle after a deploy.
+    '/**': { headers: { 'cache-control': 'no-cache' } },
   },
 
   // ─────────────────────────────────────────

@@ -145,6 +145,57 @@ describe('POST /api/booking/create', () => {
     expect(await prisma.payment.count({ where: { bookingId: first.bookingId } })).toBe(1)
   })
 
+  it('blocks a second patient from a slot held by a pending-payment booking', async () => {
+    const patientA = await createTestUser({ emailVerified: true, email: `create-hold-a-${Date.now()}@test.com` })
+    const patientB = await createTestUser({ emailVerified: true, email: `create-hold-b-${Date.now()}@test.com` })
+    toDeleteUsers.push(patientA.id, patientB.id)
+    const dateStr = nextDateWithDayOfWeek(0)
+    const doctor = await doctorFor(dateStr)
+    const eventFor = (patient: { id: string, email: string }) => createApiEvent({
+      method: 'POST',
+      url: '/api/booking/create',
+      context: { user: { userId: patient.id, email: patient.email, accountType: 'PATIENT' } },
+      body: { doctorId: doctor.doctor.id, date: dateStr, startTime: '09:00', sessionType: 'ONLINE' },
+    })
+
+    // Patient A's online booking stays PENDING with an active payment hold.
+    const first = await handler(eventFor(patientA)) as { bookingId: string }
+    toDeleteBookings.push(first.bookingId)
+
+    // The hold must make the slot unavailable to every other patient.
+    try {
+      await handler(eventFor(patientB))
+      expect.unreachable('should have thrown')
+    } catch (e) {
+      expectApiError(e, 400, 'This slot is no longer available')
+    }
+    expect(await prisma.booking.count({ where: { doctorId: doctor.doctor.id } })).toBe(1)
+  })
+
+  it('allows exactly one booking when two patients race for the same slot', async () => {
+    const patientA = await createTestUser({ emailVerified: true, email: `create-race-a-${Date.now()}@test.com` })
+    const patientB = await createTestUser({ emailVerified: true, email: `create-race-b-${Date.now()}@test.com` })
+    toDeleteUsers.push(patientA.id, patientB.id)
+    const dateStr = nextDateWithDayOfWeek(0)
+    const doctor = await doctorFor(dateStr)
+    const eventFor = (patient: { id: string, email: string }) => createApiEvent({
+      method: 'POST',
+      url: '/api/booking/create',
+      context: { user: { userId: patient.id, email: patient.email, accountType: 'PATIENT' } },
+      body: { doctorId: doctor.doctor.id, date: dateStr, startTime: '09:00', sessionType: 'ONLINE' },
+    })
+
+    const results = await Promise.allSettled([handler(eventFor(patientA)), handler(eventFor(patientB))])
+    const won = results.filter((r) => r.status === 'fulfilled') as Array<PromiseFulfilledResult<{ bookingId: string }>>
+    const lost = results.filter((r) => r.status === 'rejected') as PromiseRejectedResult[]
+    expect(won).toHaveLength(1)
+    expect(lost).toHaveLength(1)
+    expect(lost[0].reason.statusCode).toBe(400)
+    toDeleteBookings.push(won[0].value.bookingId)
+    expect(await prisma.booking.count({ where: { doctorId: doctor.doctor.id } })).toBe(1)
+    expect(await prisma.payment.count({ where: { bookingId: won[0].value.bookingId } })).toBe(1)
+  })
+
   it('returns 403 when authenticated as a doctor', async () => {
     const doctor = await createTestUser({ emailVerified: true, accountType: 'DOCTOR', email: `create-doctor-${Date.now()}@test.com` })
     toDeleteUsers.push(doctor.id)

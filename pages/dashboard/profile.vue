@@ -147,7 +147,7 @@ async function save() {
 </script>
 
 <template>
-  <div class="mx-auto max-w-5xl pb-16">
+  <div class="w-full px-4 pb-16 lg:px-8">
     <!-- Header Section -->
     <div class="mb-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div>

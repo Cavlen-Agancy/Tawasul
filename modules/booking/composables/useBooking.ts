@@ -195,11 +195,23 @@ export function useBooking() {
     isLoading.value = true
     error.value = null
     try {
-      const data = await $fetch<{ dates: string[] }>('/api/booking/available-dates', {
-        query: { month, year, doctorId: selectedDoctor.value.id },
+      // The month grid shows trailing/leading days from the adjacent months,
+      // so fetch the whole visible neighborhood: a next-month day visible in
+      // the grid is bookable without switching the view first.
+      const months = [-1, 0, 1].map((offset) => {
+        const d = new Date(year, month - 1 + offset, 1)
+        return { month: d.getMonth() + 1, year: d.getFullYear() }
       })
-      availableDates.value = data.dates
-      return data.dates
+      const results = await Promise.all(
+        months.map(({ month: m, year: y }) =>
+          $fetch<{ dates: string[] }>('/api/booking/available-dates', {
+            query: { month: m, year: y, doctorId: selectedDoctor.value!.id },
+          }),
+        ),
+      )
+      const merged = [...new Set(results.flatMap((r) => r.dates))].sort()
+      availableDates.value = merged
+      return merged
     } catch (e) {
       error.value = getApiMessage(e)
       availableDates.value = []
@@ -266,7 +278,10 @@ export function useBooking() {
   async function revalidateSelection(month: number, year: number): Promise<boolean> {
     if (!selectedDoctor.value || step.value < 2) return false
 
-    const dates = await fetchAvailableDates(month, year)
+    // Re-check against the selected date's own month, not the viewed month:
+    // a next-month day picked from the current grid is a valid selection.
+    const [selYear, selMonth] = selectedDate.value?.split('-').map(Number) ?? [year, month]
+    const dates = await fetchAvailableDates(selMonth, selYear)
     if (!selectedDate.value || isPastDate(selectedDate.value) || !dates.includes(selectedDate.value)) {
       clearDateAndTime()
       step.value = 2

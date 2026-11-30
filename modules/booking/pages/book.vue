@@ -162,12 +162,11 @@ async function loadDates(month: number, year: number, remount = false) {
     return
   }
   await fetchAvailableDates(month, year)
-  // A selection from another month (or one no longer offered) must not remain
-  // highlighted or carry a stale time slot into the next step.
+  // A selection that is no longer offered must not remain highlighted or
+  // carry a stale time slot into the next step. Selections in the adjacent
+  // months stay valid: the grid shows them and they are bookable.
   if (selectedDate.value) {
-    const [selectedYear, selectedMonth] = selectedDate.value.split('-').map(Number)
-    if (selectedYear !== year || selectedMonth !== month
-      || isPastDateString(selectedDate.value)
+    if (isPastDateString(selectedDate.value)
       || !availableDates.value.includes(selectedDate.value)) {
       clearDateSelection()
     }

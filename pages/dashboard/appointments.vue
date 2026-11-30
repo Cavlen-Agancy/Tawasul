@@ -667,7 +667,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-[1200px]">
+  <div class="w-full px-4 pb-16 lg:px-8">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="min-w-0">
         <h1 class="text-balance text-2xl font-semibold tracking-tight text-foreground" data-testid="page-title">
