@@ -1632,141 +1632,194 @@ onMounted(() => {
     <!-- Edit Doctor Modal (all profile, account and pricing fields) -->
     <Teleport to="body">
       <Dialog v-model:open="editOpen">
-        <DialogContent class="max-w-md max-h-[90vh] overflow-y-auto" data-testid="edit-doctor-dialog">
-          <DialogHeader>
-            <DialogTitle>Edit Doctor</DialogTitle>
-          </DialogHeader>
+        <DialogContent
+          class="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden p-0 md:max-w-4xl lg:max-w-5xl"
+          data-testid="edit-doctor-dialog"
+        >
+          <div class="shrink-0 border-b border-border px-6 py-4">
+            <DialogHeader>
+              <DialogTitle>Edit Doctor</DialogTitle>
+            </DialogHeader>
+          </div>
 
-          <form class="grid gap-4 py-2" @submit.prevent="submitEdit">
-            <div class="space-y-1.5">
-              <label class="block text-sm font-medium text-foreground" for="edit-name">
-                Name *
-              </label>
-              <Input
-                id="edit-name"
-                v-model="editForm.name"
-                data-testid="edit-doctor-name"
-                required
-              />
+          <form class="flex min-h-0 flex-1 flex-col" @submit.prevent="submitEdit">
+            <div class="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+              <div class="grid gap-6 md:grid-cols-2 md:gap-8">
+                <!-- Account & access -->
+                <section class="space-y-4">
+                  <h3 class="text-[11px] font-bold uppercase tracking-wider text-muted-foreground/80">
+                    Account &amp; access
+                  </h3>
+
+                  <div class="space-y-1.5">
+                    <label class="block text-sm font-medium text-foreground" for="edit-name">
+                      Name *
+                    </label>
+                    <Input
+                      id="edit-name"
+                      v-model="editForm.name"
+                      data-testid="edit-doctor-name"
+                      required
+                    />
+                  </div>
+
+                  <div class="space-y-1.5">
+                    <label class="block text-sm font-medium text-foreground" for="edit-email">
+                      Email *
+                    </label>
+                    <Input
+                      id="edit-email"
+                      v-model="editForm.email"
+                      type="email"
+                      data-testid="edit-doctor-email"
+                      required
+                    />
+                    <p class="text-[11px] text-muted-foreground">
+                      This is the doctor's login email. Changing it moves their login to the new address.
+                    </p>
+                  </div>
+
+                  <div class="space-y-1.5">
+                    <label class="block text-sm font-medium text-foreground" for="edit-password">
+                      New password
+                    </label>
+                    <div class="relative">
+                      <Input
+                        id="edit-password"
+                        v-model="editForm.password"
+                        :type="showEditPassword ? 'text' : 'password'"
+                        placeholder="Leave blank to keep the current password"
+                        autocomplete="new-password"
+                        minlength="8"
+                        class="pe-10"
+                        data-testid="edit-doctor-password"
+                      />
+                      <button
+                        type="button"
+                        data-testid="edit-doctor-password-toggle"
+                        class="absolute end-3 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        :aria-label="showEditPassword ? 'Hide password' : 'Show password'"
+                        @click="showEditPassword = !showEditPassword"
+                      >
+                        <EyeOff v-if="showEditPassword" class="h-4 w-4" />
+                        <Eye v-else class="h-4 w-4" />
+                      </button>
+                    </div>
+                    <p class="text-[11px] text-muted-foreground">
+                      The current password can't be shown (stored encrypted). Type a new one here to reset it; minimum 8 characters.
+                    </p>
+                  </div>
+
+                  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div class="space-y-1.5">
+                      <label class="block text-sm font-medium text-foreground" for="edit-phone">
+                        Phone
+                      </label>
+                      <Input
+                        id="edit-phone"
+                        v-model="editForm.phone"
+                        type="tel"
+                        data-testid="edit-doctor-phone"
+                      />
+                    </div>
+                    <div class="space-y-1.5">
+                      <label class="block text-sm font-medium text-foreground" for="edit-status">
+                        Status
+                      </label>
+                      <select
+                        id="edit-status"
+                        v-model="editForm.isActive"
+                        class="h-12 w-full rounded-xl border-[1.5px] border-input bg-muted/40 px-4 text-sm text-foreground outline-none transition-colors focus:border-primary focus:bg-background"
+                        data-testid="edit-doctor-status"
+                      >
+                        <option :value="true">Active</option>
+                        <option :value="false">Inactive</option>
+                      </select>
+                    </div>
+                  </div>
+                </section>
+
+                <!-- Profile & pricing -->
+                <section class="space-y-4">
+                  <h3 class="text-[11px] font-bold uppercase tracking-wider text-muted-foreground/80">
+                    Profile &amp; pricing
+                  </h3>
+
+                  <div class="space-y-1.5">
+                    <span class="block text-sm font-medium text-foreground">Job title / specialization</span>
+                    <SpecializationsTagInput v-model="editForm.specializations" />
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-4 lg:grid-cols-3">
+                    <div class="space-y-1.5">
+                      <label for="edit-price" class="block text-sm font-medium">Hourly price (EGP)</label>
+                      <Input id="edit-price" v-model="editForm.price" type="number" min="0" step="0.01" data-testid="edit-doctor-price" />
+                    </div>
+                    <div class="space-y-1.5">
+                      <label for="edit-currency" class="block text-sm font-medium">Currency</label>
+                      <Input id="edit-currency" v-model="editForm.currency" maxlength="3" data-testid="edit-doctor-currency" />
+                    </div>
+                    <div class="col-span-2 space-y-1.5 lg:col-span-1">
+                      <label for="edit-duration" class="block text-sm font-medium">Session duration</label>
+                      <select
+                        id="edit-duration"
+                        v-model.number="editForm.duration"
+                        class="h-12 w-full rounded-xl border-[1.5px] border-input bg-muted/40 px-4 text-sm text-foreground outline-none transition-colors focus:border-primary focus:bg-background"
+                        data-testid="edit-doctor-duration"
+                      >
+                        <option :value="30">30 minutes</option>
+                        <option :value="45">45 minutes</option>
+                        <option :value="60">60 minutes</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div class="space-y-1.5">
+                    <label for="edit-photo" class="block text-sm font-medium">Profile photo</label>
+                    <div class="flex items-center gap-3">
+                      <img
+                        v-if="editPhotoPreview"
+                        :src="editPhotoPreview"
+                        alt="Selected doctor photo preview"
+                        class="size-14 shrink-0 rounded-full object-cover"
+                      >
+                      <input
+                        id="edit-photo"
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        class="w-full min-w-0 flex-1 text-xs text-muted-foreground file:me-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-muted file:px-3 file:py-2 file:text-xs file:font-semibold file:text-foreground hover:file:bg-muted/70"
+                        data-testid="edit-doctor-photo"
+                        @change="onEditPhotoChange"
+                      >
+                    </div>
+                  </div>
+
+                  <div class="space-y-1.5">
+                    <label for="edit-bio" class="block text-sm font-medium">Biography (optional)</label>
+                    <textarea
+                      id="edit-bio"
+                      v-model="editForm.bio"
+                      rows="3"
+                      class="w-full rounded-xl border-[1.5px] border-input bg-muted/40 px-4 py-3 text-sm text-foreground outline-none transition-colors focus:border-primary focus:bg-background"
+                      data-testid="edit-doctor-bio"
+                    />
+                  </div>
+                </section>
+              </div>
             </div>
 
-            <div class="space-y-1.5">
-              <label class="block text-sm font-medium text-foreground" for="edit-email">
-                Email *
-              </label>
-              <Input
-                id="edit-email"
-                v-model="editForm.email"
-                type="email"
-                data-testid="edit-doctor-email"
-                required
-              />
-              <p class="text-[11px] text-muted-foreground">
-                This is the doctor's login email. Changing it moves their login to the new address.
-              </p>
-            </div>
-
-            <div class="space-y-1.5">
-              <label class="block text-sm font-medium text-foreground" for="edit-password">
-                New password
-              </label>
-              <div class="relative">
-                <Input
-                  id="edit-password"
-                  v-model="editForm.password"
-                  :type="showEditPassword ? 'text' : 'password'"
-                  placeholder="Leave blank to keep the current password"
-                  autocomplete="new-password"
-                  minlength="8"
-                  class="pe-10"
-                  data-testid="edit-doctor-password"
-                />
-                <button
-                  type="button"
-                  data-testid="edit-doctor-password-toggle"
-                  class="absolute end-3 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  :aria-label="showEditPassword ? 'Hide password' : 'Show password'"
-                  @click="showEditPassword = !showEditPassword"
+            <div class="shrink-0 border-t border-border bg-card px-6 py-4">
+              <DialogFooter>
+                <Button type="button" variant="outline" @click="editOpen = false">Cancel</Button>
+                <Button
+                  type="submit"
+                  data-testid="edit-doctor-submit"
+                  :disabled="saving || !editForm.name"
                 >
-                  <EyeOff v-if="showEditPassword" class="h-4 w-4" />
-                  <Eye v-else class="h-4 w-4" />
-                </button>
-              </div>
-              <p class="text-[11px] text-muted-foreground">
-                The current password can't be shown (stored encrypted). Type a new one here to reset it; minimum 8 characters.
-              </p>
+                  {{ saving ? 'Saving…' : 'Save Changes' }}
+                </Button>
+              </DialogFooter>
             </div>
-
-            <div class="space-y-1.5">
-              <label class="block text-sm font-medium text-foreground" for="edit-phone">
-                Phone
-              </label>
-              <Input
-                id="edit-phone"
-                v-model="editForm.phone"
-                type="tel"
-                data-testid="edit-doctor-phone"
-              />
-            </div>
-
-            <div class="space-y-1.5">
-              <label class="block text-sm font-medium text-foreground" for="edit-status">
-                Status
-              </label>
-              <select
-                id="edit-status"
-                v-model="editForm.isActive"
-                class="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
-                data-testid="edit-doctor-status"
-              >
-                <option :value="true">Active</option>
-                <option :value="false">Inactive</option>
-              </select>
-            </div>
-
-            <div class="space-y-1.5">
-              <span class="block text-sm font-medium text-foreground">Job title / specialization</span>
-              <SpecializationsTagInput v-model="editForm.specializations" />
-            </div>
-
-            <div class="grid gap-4 sm:grid-cols-2">
-              <div class="space-y-1.5">
-                <label for="edit-price" class="block text-sm font-medium">Hourly price (EGP)</label>
-                <Input id="edit-price" v-model="editForm.price" type="number" min="0" step="0.01" data-testid="edit-doctor-price" />
-              </div>
-              <div class="space-y-1.5">
-                <label for="edit-currency" class="block text-sm font-medium">Currency</label>
-                <Input id="edit-currency" v-model="editForm.currency" maxlength="3" data-testid="edit-doctor-currency" />
-              </div>
-              <div class="space-y-1.5">
-                <label for="edit-duration" class="block text-sm font-medium">Session duration</label>
-                <select id="edit-duration" v-model.number="editForm.duration" class="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" data-testid="edit-doctor-duration">
-                  <option :value="30">30 minutes</option>
-                  <option :value="45">45 minutes</option>
-                  <option :value="60">60 minutes</option>
-                </select>
-              </div>
-            </div>
-            <div class="space-y-1.5">
-              <label for="edit-photo" class="block text-sm font-medium">Profile photo</label>
-              <input id="edit-photo" type="file" accept="image/jpeg,image/png,image/webp" class="w-full text-xs" data-testid="edit-doctor-photo" @change="onEditPhotoChange">
-              <img v-if="editPhotoPreview" :src="editPhotoPreview" alt="Selected doctor photo preview" class="mt-2 size-16 rounded-full object-cover">
-            </div>
-            <div class="space-y-1.5">
-              <label for="edit-bio" class="block text-sm font-medium">Biography (optional)</label>
-              <textarea id="edit-bio" v-model="editForm.bio" rows="3" class="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" data-testid="edit-doctor-bio" />
-            </div>
-
-            <DialogFooter class="mt-4 gap-2">
-              <Button type="button" variant="outline" @click="editOpen = false">Cancel</Button>
-              <Button
-                type="submit"
-                data-testid="edit-doctor-submit"
-                :disabled="saving || !editForm.name"
-              >
-                {{ saving ? 'Saving…' : 'Save Changes' }}
-              </Button>
-            </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
