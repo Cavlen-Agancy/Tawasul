@@ -3,7 +3,6 @@ import { prisma } from '~/server/utils/prisma'
 import { hashPassword } from '~/server/utils/auth'
 import { requirePermission } from '~/server/utils/permissions'
 import { adminDoctorCreateWithAccountSchema, validationMessage } from '~/server/utils/validation'
-import { sendEmail, doctorWelcomeTemplate } from '~/server/utils/email'
 
 function slugifyName(name: string): string {
   const base = name
@@ -76,18 +75,6 @@ export default defineEventHandler(async (event) => {
     },
     include: { doctor: true },
   })
-
-  const appUrl = process.env.APP_URL || 'http://localhost:3000'
-
-  try {
-    await sendEmail({
-      to: user.email,
-      subject: 'Welcome to Tawasul Academy — Your account is ready',
-      html: doctorWelcomeTemplate(user.name, user.email, password, appUrl),
-    })
-  } catch (error) {
-    console.error('[admin] Doctor welcome email failed:', error)
-  }
 
   setResponseStatus(event, 201)
   return {
