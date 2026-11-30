@@ -558,6 +558,17 @@ export function useAdminDashboard() {
     return false
   }
 
+  async function deletePatient(id: string): Promise<boolean> {
+    const data = await unwrap(() =>
+      $fetch<{ success: boolean }>(`/api/admin/patients/${id}`, { method: 'DELETE' }),
+    )
+    if (data?.success) {
+      patients.value = patients.value.filter((p) => p.id !== id)
+      return true
+    }
+    return false
+  }
+
   async function fetchSettings(): Promise<AdminSettings | null> {
     const data = await unwrap(() => $fetch<AdminSettings>('/api/admin/settings'))
     if (data) {
@@ -882,6 +893,7 @@ export function useAdminDashboard() {
     fetchPatients,
     fetchPatient,
     updatePatient,
+    deletePatient,
     settings,
     fetchSettings,
     updateSettings,

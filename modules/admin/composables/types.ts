@@ -228,6 +228,7 @@ export interface AdminPatientDetail {  id: string
   email: string
   phone: string | null
   photo: string | null
+  isActive: boolean
   createdAt: string
   bookings: Array<{
     id: string

@@ -12,6 +12,7 @@ export default defineEventHandler(async (event) => {
   const patients = await prisma.user.findMany({
     where: {
       accountType: 'PATIENT',
+      isActive: true,
       ...(search
         ? {
             OR: [

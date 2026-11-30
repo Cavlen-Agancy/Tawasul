@@ -979,3 +979,14 @@ Supersedes the previous "no ADMIN role" blocker.
 - Root cause: `pages/admin/doctors/index.vue` called `uploadDoctorPhoto()` in `submitAdd()` but never destructured it from `useAdminDashboard()`. The undefined reference threw synchronously, was swallowed by the create catch block, and showed “Doctor created, but photo upload failed”. No upload HTTP request was sent, so the user's `photo` stayed null in both admin and public APIs.
 - Added `uploadDoctorPhoto` to the page's composable destructuring and refreshed the doctors list after a successful upload so the card updates without a manual reload. The existing validated multipart endpoint, storage path, magic-byte checks, and public `/doctors/<file>` serving route are unchanged.
 - Added regression tests: `tests/utils/admin-doctor-photo-flow.test.ts` guards the create-flow wiring, `tests/api/admin/doctor-photo.test.ts` verifies admin-only persistence of original bytes and rejection of STAFF/invalid bytes with mocked I/O, and `tests/api/admin/doctor-photo-public.test.ts` verifies public API photo exposure with mocked Prisma. No schema, migration, or unrelated doctor fields changed.
+
+---
+
+# Admin: delete a patient account — 2026-11-30
+
+- Added `DELETE /api/admin/patients/:id`, gated by `PATIENTS:DELETE` (the ADMIN role passes the permission gate as before; STAFF needs the explicit permission row). It deactivates the account (`isActive: false`) instead of erasing the row, so bookings, payments and doctor notes stay in the admin records, and returns 404 for non-patients, unknown ids and repeat deletes.
+- `GET /api/admin/patients` now lists active patients only; `GET /api/admin/patients/:id` returns `isActive` so the detail page can mark a deleted account.
+- `server/middleware/auth.ts` now re-reads the account on page and API requests, so a deleted or deactivated account loses access on its next request instead of when the 7-day token expires (this also makes the existing "deactivate staff" promise true). Static asset requests skip the lookup, and a database error falls back to the token payload.
+- Admin UI: delete action on the patient card (trash icon in the card header), the list row, the patient drawer and the patient detail page, behind one confirmation dialog that names the patient and says the history is kept. Buttons are hidden for STAFF without `PATIENTS:DELETE`.
+- Moved the patient detail page to `pages/admin/patient/[id].vue` so it is a standalone route. It was previously nested under `pages/admin/patients.vue` without a `<NuxtPage>`, so `/admin/patients/<id>` rendered the patients list instead of the detail page; the drawer link now points to `/admin/patient/<id>`.
+- Tests: `tests/api/admin/patients-delete.test.ts` covers ADMIN delete, STAFF with and without `PATIENTS:DELETE`, a patient caller, non-patient/unknown/repeat ids, the list filter, login blocking, and the middleware dropping a deleted patient's session.

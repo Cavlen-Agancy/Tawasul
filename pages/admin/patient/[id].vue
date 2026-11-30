@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { Trash2 } from 'lucide-vue-next'
+
 definePageMeta({
   layout: 'admin',
   middleware: ['auth', 'staff-only'],
@@ -8,7 +10,35 @@ definePageMeta({
 const route = useRoute()
 const patientId = String(route.params.id ?? '')
 
-const { currentPatient, loading, error, fetchPatient } = useAdminDashboard()
+const { currentPatient, loading, error, fetchPatient, deletePatient } = useAdminDashboard()
+const { toast } = useToast()
+const { hasPermission } = useAuth()
+
+const canDeletePatient = computed(() => hasPermission('PATIENTS', 'DELETE'))
+const isDeleted = computed(() => currentPatient.value?.isActive === false)
+const deleteOpen = ref(false)
+const deleting = ref(false)
+const deleteError = ref('')
+
+async function confirmDelete() {
+  deleting.value = true
+  deleteError.value = ''
+  try {
+    const ok = await deletePatient(patientId)
+    if (ok) {
+      toast({ title: 'Patient account deleted', variant: 'success' })
+      deleteOpen.value = false
+      await navigateTo('/admin/patients')
+    } else {
+      deleteError.value = 'Could not delete this patient account'
+    }
+  } catch (e: unknown) {
+    deleteError.value =
+      (e as { data?: { message?: string } })?.data?.message || 'Failed to delete patient account'
+  } finally {
+    deleting.value = false
+  }
+}
 
 interface BookingNote {
   id: string
@@ -42,9 +72,31 @@ onMounted(() => {
 <template>
   <div class="w-full p-4 md:p-8">
     <NuxtLink to="/admin/patients" class="text-sm font-medium text-primary hover:underline">← All patients</NuxtLink>
-    <h1 class="mt-2 text-2xl font-semibold tracking-tight text-foreground" data-testid="page-title">
-      {{ currentPatient?.name ?? 'Patient' }}
-    </h1>
+    <div class="mt-2 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2.5">
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground" data-testid="page-title">
+          {{ currentPatient?.name ?? 'Patient' }}
+        </h1>
+        <span
+          v-if="isDeleted"
+          class="inline-flex items-center rounded-full bg-destructive/10 px-2.5 py-0.5 text-xs font-semibold text-destructive"
+          data-testid="patient-deleted-badge"
+        >
+          Deleted account
+        </span>
+      </div>
+      <Button
+        v-if="currentPatient && canDeletePatient && !isDeleted"
+        variant="outline"
+        size="sm"
+        class="gap-2 text-xs font-semibold text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
+        data-testid="detail-delete-patient"
+        @click="deleteOpen = true"
+      >
+        <Trash2 class="size-3.5" />
+        Delete Patient Account
+      </Button>
+    </div>
     <p v-if="error" class="mt-4 text-sm text-destructive">{{ error }}</p>
 
     <div v-if="loading && !currentPatient" class="mt-6 grid gap-2">
@@ -154,5 +206,13 @@ onMounted(() => {
         </CardContent>
       </Card>
     </div>
+
+    <DeletePatientDialog
+      v-model:open="deleteOpen"
+      :patient="currentPatient"
+      :deleting="deleting"
+      :error="deleteError"
+      @confirm="confirmDelete"
+    />
   </div>
 </template>

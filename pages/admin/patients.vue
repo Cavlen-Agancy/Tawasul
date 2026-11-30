@@ -18,6 +18,7 @@ import {
   Download,
   FileSpreadsheet,
   Edit,
+  Trash2,
 } from 'lucide-vue-next'
 import type { AdminPatient } from '~/modules/admin/composables/types'
 
@@ -27,8 +28,12 @@ definePageMeta({
   permission: { resource: 'PATIENTS', action: 'READ' },
 })
 
-const { patients, loading, error, fetchPatients, updatePatient } = useAdminDashboard()
+const { patients, loading, error, fetchPatients, updatePatient, deletePatient } = useAdminDashboard()
 const { toast } = useToast()
+const { hasPermission } = useAuth()
+
+// Deleting a patient account needs PATIENTS:DELETE; ADMIN always has it.
+const canDeletePatient = computed(() => hasPermission('PATIENTS', 'DELETE'))
 
 const search = ref('')
 const viewMode = ref<'grid' | 'list'>('grid')
@@ -47,6 +52,12 @@ const editPatientOpen = ref(false)
 const savingPatient = ref(false)
 const editPatientId = ref('')
 const editPatientForm = ref({ name: '', email: '', phone: '' })
+
+// Delete Patient Modal state
+const deletePatientOpen = ref(false)
+const deletePatientTarget = ref<AdminPatient | null>(null)
+const deletingPatient = ref(false)
+const deletePatientError = ref('')
 
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -224,6 +235,38 @@ async function submitEditPatient() {
     })
   } finally {
     savingPatient.value = false
+  }
+}
+
+function openDeletePatient(p: AdminPatient) {
+  closeAllMenus()
+  deletePatientTarget.value = p
+  deletePatientError.value = ''
+  deletePatientOpen.value = true
+}
+
+async function confirmDeletePatient() {
+  const target = deletePatientTarget.value
+  if (!target) return
+  deletingPatient.value = true
+  deletePatientError.value = ''
+  try {
+    const ok = await deletePatient(target.id)
+    if (ok) {
+      toast({ title: `${target.name}'s account was deleted`, variant: 'success' })
+      if (detailPatient.value?.id === target.id) {
+        detailOpen.value = false
+      }
+      deletePatientOpen.value = false
+      deletePatientTarget.value = null
+    } else {
+      deletePatientError.value = 'Could not delete this patient account'
+    }
+  } catch (e: unknown) {
+    deletePatientError.value =
+      (e as { data?: { message?: string } })?.data?.message || 'Failed to delete patient account'
+  } finally {
+    deletingPatient.value = false
   }
 }
 
@@ -460,9 +503,22 @@ onBeforeUnmount(() => {
                 PATIENT
               </span>
             </div>
-            <span class="text-[11px] font-medium text-muted-foreground">
-              Joined {{ formatDate(p.createdAt) }}
-            </span>
+            <div class="flex items-center gap-1">
+              <span class="text-right text-[11px] font-medium leading-tight text-muted-foreground">
+                Joined {{ formatDate(p.createdAt) }}
+              </span>
+              <button
+                v-if="canDeletePatient"
+                type="button"
+                class="rounded-lg p-1.5 text-muted-foreground/70 transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/40"
+                :aria-label="`Delete ${p.name}`"
+                :title="`Delete ${p.name}`"
+                :data-testid="`delete-patient-${p.id}`"
+                @click.stop="openDeletePatient(p)"
+              >
+                <Trash2 class="size-3.5" />
+              </button>
+            </div>
           </div>
 
           <!-- Patient Profile Center -->
@@ -623,6 +679,15 @@ onBeforeUnmount(() => {
                     @click="openEditPatient(p)"
                   >
                     Update Profile
+                  </button>
+                  <button
+                    v-if="canDeletePatient"
+                    type="button"
+                    class="text-xs font-semibold text-destructive hover:underline"
+                    :data-testid="`delete-patient-row-${p.id}`"
+                    @click="openDeletePatient(p)"
+                  >
+                    Delete
                   </button>
                 </div>
               </TableCell>
@@ -853,10 +918,21 @@ onBeforeUnmount(() => {
               </Button>
 
               <Button
+                v-if="canDeletePatient"
+                variant="outline"
+                class="w-full justify-center gap-2 text-xs font-semibold text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
+                data-testid="drawer-delete-patient"
+                @click="openDeletePatient(detailPatient)"
+              >
+                <Trash2 class="size-3.5" />
+                Delete Patient Account
+              </Button>
+
+              <Button
                 variant="default"
                 class="w-full justify-center gap-2 text-xs font-semibold shadow-xs"
                 as="a"
-                :href="`/admin/patients/${detailPatient.id}`"
+                :href="`/admin/patient/${detailPatient.id}`"
               >
                 <Calendar class="size-4" />
                 View Full Booking & Payment History
@@ -944,5 +1020,14 @@ onBeforeUnmount(() => {
         </DialogContent>
       </Dialog>
     </Teleport>
+
+    <!-- Delete Patient Account Dialog -->
+    <DeletePatientDialog
+      v-model:open="deletePatientOpen"
+      :patient="deletePatientTarget"
+      :deleting="deletingPatient"
+      :error="deletePatientError"
+      @confirm="confirmDeletePatient"
+    />
   </div>
 </template>
