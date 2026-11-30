@@ -2,6 +2,8 @@
 import { Menu as MenuIcon, X as XIcon, MapPin, Phone, Mail, Clock } from 'lucide-vue-next'
 import { homeNavItems } from '~/lib/home-content'
 import { siteConfig } from '~/lib/site'
+import { organizationJsonLd } from '~/lib/structured-data'
+import { safeJsonLd } from '~/lib/blog-seo'
 
 const mobileMenuOpen = ref(false)
 const showTextLogo = ref(false)
@@ -21,10 +23,25 @@ watch(() => route.fullPath, () => {
   mobileMenuOpen.value = false
 })
 
-useHead({
+const runtimeConfig = useRuntimeConfig()
+const siteBaseUrl = computed(() => String(runtimeConfig.public.appUrl || '').replace(/\/$/, ''))
+
+// One clinic record for the whole public site; page-specific schema is added by each page.
+useHead(() => ({
   htmlAttrs: { dir: siteDir, lang: siteLocale },
-  // Almarai is self-hosted via assets/css/fonts.css (loaded globally in nuxt.config).
-})
+  script: [{
+    type: 'application/ld+json',
+    innerHTML: safeJsonLd(organizationJsonLd({
+      nameAr: siteConfig.brand.nameAr,
+      nameEn: siteConfig.brand.nameEn,
+      baseUrl: siteBaseUrl.value,
+      logoPath: siteConfig.brand.logoSrc,
+      email: email.value,
+      phone: phone.value,
+      addressAr: 'القاهرة',
+    })),
+  }],
+}))
 
 const year = 2026
 

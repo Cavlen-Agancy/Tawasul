@@ -2,39 +2,76 @@
 import { AlertCircle, RefreshCw, Stethoscope } from 'lucide-vue-next'
 import { siteConfig } from '~/lib/site'
 import { configuredPriceLabel } from '~/lib/doctor-pricing'
+import { breadcrumbJsonLd, doctorsItemListJsonLd } from '~/lib/structured-data'
+import { safeJsonLd } from '~/lib/blog-seo'
 import type { PublicDoctor } from '~/modules/booking/composables/types'
 
 definePageMeta({ layout: 'default' })
 
-useHead({
-  title: 'الأطباء — أكاديمية تواصل',
-  meta: [{ name: 'description', content: 'تصفح الأطباء المتاحين للحجز في أكاديمية تواصل.' }],
-})
+const config = useRuntimeConfig()
+const baseUrl = computed(() => String(config.public.appUrl || '').replace(/\/$/, ''))
+const canonical = computed(() => `${baseUrl.value}/doctors`)
 
-const doctors = ref<PublicDoctor[]>([])
-const loading = ref(true)
-const error = ref<string | null>(null)
+const { locale: siteLocale } = useLocale()
 
-async function load() {
-  loading.value = true
-  error.value = null
-  try {
-    const data = await $fetch<{ doctors: PublicDoctor[] }>('/api/public/doctors/directory')
-    doctors.value = data.doctors ?? []
-  } catch {
-    error.value = 'تعذّر تحميل قائمة الأطباء. يرجى المحاولة مرة أخرى.'
-    doctors.value = []
-  } finally {
-    loading.value = false
-  }
-}
+// Fetched during SSR so the directory is in the HTML for crawlers, and the
+// page no longer shows a loading skeleton before the first paint.
+const { data, status, error: fetchError, refresh } = await useAsyncData(
+  'doctors-directory',
+  () => $fetch<{ doctors: PublicDoctor[] }>('/api/public/doctors/directory'),
+  { default: () => ({ doctors: [] as PublicDoctor[] }) },
+)
+
+const doctors = computed(() => data.value?.doctors ?? [])
+const loading = computed(() => status.value === 'pending')
+const error = computed(() => (fetchError.value ? 'تعذّر تحميل قائمة الأطباء. يرجى المحاولة مرة أخرى.' : null))
 
 function priceLabel(doctor: PublicDoctor): string {
   // The listed price is the flat per-session price.
   return configuredPriceLabel(doctor.effectivePriceCents, doctor.currency) ?? 'السعر غير محدد'
 }
 
-onMounted(load)
+const directoryStructuredData = computed(() => doctorsItemListJsonLd(
+  doctors.value.map((doctor) => ({
+    id: doctor.id,
+    slug: doctor.slug,
+    name: doctor.name,
+    photo: doctor.photo,
+    specializations: doctor.specializations,
+    bio: doctor.bio,
+    priceLabel: configuredPriceLabel(doctor.effectivePriceCents, doctor.currency),
+  })),
+  baseUrl.value,
+  'أطباء أكاديمية تواصل',
+))
+
+useHead(() => ({
+  title: 'الأطباء والأخصائيون — أكاديمية تواصل',
+  meta: [
+    { name: 'description', content: 'قائمة أطباء وأخصائيي أكاديمية تواصل: استشارات نفسية وأسرية وتربوية وتخاطب، أونلاين وحضوريًا، مع سعر الجلسة لكل طبيب.' },
+    { property: 'og:type', content: 'website' },
+    { property: 'og:site_name', content: siteConfig.brand.nameAr },
+    { property: 'og:url', content: canonical.value },
+    { property: 'og:title', content: 'الأطباء والأخصائيون — أكاديمية تواصل' },
+    { property: 'og:description', content: 'تعرّف على أطباء وأخصائيي أكاديمية تواصل واحجز جلستك أونلاين أو حضوريًا.' },
+    { property: 'og:image', content: `${baseUrl.value}/img/hero.webp` },
+    { property: 'og:locale', content: siteLocale.value === 'ar' ? 'ar_EG' : 'en_US' },
+    { name: 'twitter:card', content: 'summary_large_image' },
+  ],
+  link: [{ rel: 'canonical', href: canonical.value }],
+  script: [
+    {
+      type: 'application/ld+json',
+      innerHTML: safeJsonLd(breadcrumbJsonLd([
+        { name: 'الرئيسية', path: '/' },
+        { name: 'الأطباء', path: '/doctors' },
+      ], baseUrl.value)),
+    },
+    ...(directoryStructuredData.value
+      ? [{ type: 'application/ld+json', innerHTML: safeJsonLd(directoryStructuredData.value) }]
+      : []),
+  ],
+}))
 </script>
 
 <template>
@@ -51,7 +88,7 @@ onMounted(load)
     <div v-else-if="error" class="rounded-2xl border border-destructive/30 bg-destructive/5 p-8 text-center" role="alert" data-testid="doctors-error">
       <AlertCircle class="mx-auto size-6 text-destructive" aria-hidden="true" />
       <p class="mt-2 text-sm text-foreground">{{ error }}</p>
-      <Button class="mt-4 gap-2" variant="outline" data-testid="doctors-retry" @click="load">
+      <Button class="mt-4 gap-2" variant="outline" data-testid="doctors-retry" @click="refresh()">
         <RefreshCw class="size-4" aria-hidden="true" />
         إعادة المحاولة
       </Button>
@@ -76,7 +113,10 @@ onMounted(load)
             :src="doctor.photo"
             :alt="doctor.name"
             class="size-24 rounded-full object-cover"
+            width="96"
+            height="96"
             loading="lazy"
+            decoding="async"
           >
           <span v-else class="flex size-24 items-center justify-center rounded-full bg-primary/10 text-2xl font-bold text-primary">
             {{ doctor.name.slice(0, 1) }}

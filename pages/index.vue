@@ -1,27 +1,54 @@
 <script setup lang="ts">
 import { ArrowLeft } from 'lucide-vue-next'
-import { quickConsultServices } from '~/lib/home-content'
+import { homeFaqs, quickConsultServices } from '~/lib/home-content'
 import { siteConfig } from '~/lib/site'
+import { faqJsonLd, websiteJsonLd } from '~/lib/structured-data'
+import { safeJsonLd } from '~/lib/blog-seo'
 import type { PublicDoctor } from '~/modules/booking/composables/types'
 
 definePageMeta({ layout: 'default' })
 
 const { t, pick, dir: siteDir, locale: siteLocale } = useLocale()
 
-useHead({
-  title: computed(() => t('meta.homeTitle')),
+const config = useRuntimeConfig()
+const baseUrl = computed(() => String(config.public.appUrl || '').replace(/\/$/, ''))
+const canonical = computed(() => `${baseUrl.value}/`)
+const socialImage = computed(() => `${baseUrl.value}/img/hero.webp`)
+
+const faqStructuredData = computed(() => faqJsonLd(
+  homeFaqs.map((item) => ({ question: pick(item.q), answer: pick(item.a) })),
+))
+
+useHead(() => ({
+  title: t('meta.homeTitle'),
   meta: [
-    { name: 'description', content: computed(() => t('meta.homeDesc')) },
-    { property: 'og:title', content: computed(() => t('meta.homeTitle')) },
-    { property: 'og:description', content: computed(() => t('meta.homeOgDesc')) },
-    { property: 'og:locale', content: computed(() => (siteLocale.value === 'ar' ? 'ar_EG' : 'en_US')) },
+    { name: 'description', content: t('meta.homeDesc') },
+    { property: 'og:type', content: 'website' },
+    { property: 'og:site_name', content: siteConfig.brand.nameAr },
+    { property: 'og:url', content: canonical.value },
+    { property: 'og:title', content: t('meta.homeTitle') },
+    { property: 'og:description', content: t('meta.homeOgDesc') },
+    { property: 'og:locale', content: siteLocale.value === 'ar' ? 'ar_EG' : 'en_US' },
+    { property: 'og:image', content: socialImage.value },
+    { property: 'og:image:alt', content: 'أكاديمية تواصل — جلسة استشارية' },
+    { name: 'twitter:card', content: 'summary_large_image' },
+    { name: 'twitter:title', content: t('meta.homeTitle') },
+    { name: 'twitter:description', content: t('meta.homeOgDesc') },
+    { name: 'twitter:image', content: socialImage.value },
   ],
   link: [
+    { rel: 'canonical', href: canonical.value },
     // LCP image: preload only the hero (slideshow/course images load after)
-    { rel: 'preload', as: 'image', href: '/img/hero.webp', type: 'image/webp' },
+    { rel: 'preload', as: 'image', href: '/img/hero.webp', type: 'image/webp', fetchpriority: 'high' },
+  ],
+  script: [
+    { type: 'application/ld+json', innerHTML: safeJsonLd(websiteJsonLd(baseUrl.value, siteConfig.brand.nameAr)) },
+    ...(faqStructuredData.value
+      ? [{ type: 'application/ld+json', innerHTML: safeJsonLd(faqStructuredData.value) }]
+      : []),
   ],
   htmlAttrs: { dir: siteDir, lang: siteLocale },
-})
+}))
 
 // ==========================================
 // Hero Background Slideshow
@@ -59,18 +86,16 @@ const clientPhone = ref('')
 const selectedService = ref('استشارة نفسية متخصصة (فردية)')
 const formError = ref('')
 
-const publicDoctors = ref<PublicDoctor[]>([])
-
-async function loadPublicDoctors() {
-  try {
-    const data = await $fetch<{ items?: PublicDoctor[]; doctors: PublicDoctor[] }>('/api/public/doctors', {
-      query: { page: 1, pageSize: 12 },
-    })
-    publicDoctors.value = data.items ?? data.doctors
-  } catch {
-    publicDoctors.value = []
-  }
-}
+// Rendered on the server so the doctor list is in the HTML for crawlers
+// (and so the cards do not wait for a client-side round trip).
+const { data: publicDoctorsData } = await useAsyncData(
+  'home-public-doctors',
+  () => $fetch<{ items?: PublicDoctor[]; doctors: PublicDoctor[] }>('/api/public/doctors', {
+    query: { page: 1, pageSize: 12 },
+  }),
+  { default: () => ({ doctors: [] as PublicDoctor[] }) },
+)
+const publicDoctors = computed(() => publicDoctorsData.value?.items ?? publicDoctorsData.value?.doctors ?? [])
 
 const statsContainerRef = ref<HTMLElement | null>(null)
 const mobileStatsRef = ref<HTMLElement | null>(null)
@@ -147,7 +172,6 @@ function handleBooking(overrideMode?: 'online' | 'in-person') {
 }
 
 onMounted(() => {
-  void loadPublicDoctors()
   startSlideshow()
   if (typeof IntersectionObserver !== 'undefined') {
     const observer = new IntersectionObserver(
@@ -669,6 +693,10 @@ const courses: LocalizedCourse[] = [
             v-if="doctor.photo"
             :src="doctor.photo"
             :alt="doctor.name"
+            width="80"
+            height="80"
+            loading="lazy"
+            decoding="async"
             class="size-20 rounded-full object-cover"
           >
           <span v-else class="flex size-20 items-center justify-center rounded-full bg-primary/10 text-xl font-bold text-primary">

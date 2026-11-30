@@ -1,3 +1,4 @@
+import { prepareImageForUpload } from '~/lib/image-optimize'
 import type { AdminBooking, AdminDoctor, AdminDoctorDetail, AvailabilitySlot, BlockedSlot, AdminPayment, PaymentsSummary, AdminStaffMember, AdminPatient, AdminPatientDetail, AdminSettings, AdminOverview, AdminSchedule, BlockedDate, PendingBooking, PaymentException, PaymentGatewayStatus, AdminBlogPost, AdminBlogList, AdminBlogPostCreateInput, AdminBlogPostPatchInput, BlogStagingState } from './types'
 
 function formatDateISO(d: Date | string): string {
@@ -270,7 +271,7 @@ export function useAdminDashboard() {
 
   async function uploadDoctorPhoto(id: string, file: File): Promise<string | null> {
     const form = new FormData()
-    form.append('file', file)
+    form.append('file', await prepareImageForUpload(file))
     const data = await unwrap(() =>
       $fetch<{ photoUrl: string }>(`/api/admin/doctors/${id}/photo`, { method: 'POST', body: form }),
     )
@@ -282,15 +283,16 @@ export function useAdminDashboard() {
    * upload progress; same-origin cookies and the existing authorization remain
    * in force. AbortSignal is supported for cancellation.
    */
-  function uploadDoctorPhotoWithProgress(
+  async function uploadDoctorPhotoWithProgress(
     id: string,
     file: File,
     onProgress: (percent: number) => void,
     signal?: AbortSignal,
   ): Promise<string> {
+    const prepared = await prepareImageForUpload(file)
     return new Promise((resolve, reject) => {
       const form = new FormData()
-      form.append('file', file)
+      form.append('file', prepared)
       const xhr = new XMLHttpRequest()
       xhr.open('POST', `/api/admin/doctors/${id}/photo`, true)
       xhr.withCredentials = true

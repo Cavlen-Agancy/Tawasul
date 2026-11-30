@@ -216,6 +216,14 @@ export default defineNuxtConfig({
           href: '/fonts/IBMPlexSansArabic-400-arabic.woff2',
           crossorigin: '',
         },
+        // Headline weight: preloaded so the hero text does not swap (and reflow) after paint.
+        {
+          rel: 'preload',
+          as: 'font',
+          type: 'font/woff2',
+          href: '/fonts/IBMPlexSansArabic-700-arabic.woff2',
+          crossorigin: '',
+        },
       ],
       htmlAttrs: {
         dir: 'rtl',
@@ -238,7 +246,7 @@ export default defineNuxtConfig({
     '/doctors/**': { headers: { 'cache-control': 'public, max-age=2592000' } },
     '/img/**': { headers: { 'cache-control': 'public, max-age=2592000, immutable' } },
     '/fonts/**': { headers: { 'cache-control': 'public, max-age=2592000, immutable' } },
-    '/cover.jpeg': { headers: { 'cache-control': 'public, max-age=2592000' } },
+    '/img/cover.webp': { headers: { 'cache-control': 'public, max-age=2592000' } },
     '/favicon.png': { headers: { 'cache-control': 'public, max-age=2592000' } },
     // Everything else (SSR HTML, API): always revalidate. HTML is per-user and
     // a cached copy also pins the visitor to an old JS bundle after a deploy.

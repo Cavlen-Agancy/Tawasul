@@ -8,6 +8,7 @@ import type {
   SessionType,
 } from './types'
 import { getApiMessage } from '~/lib/api'
+import { prepareImageForUpload } from '~/lib/image-optimize'
 
 export interface AvailableSlot {
   startTime: string
@@ -106,7 +107,7 @@ export function usePatientDashboard() {
     error.value = null
     try {
       const form = new FormData()
-      form.append('file', file)
+      form.append('file', await prepareImageForUpload(file))
       const data = await $fetch<{ photoUrl: string }>('/api/patient/profile/photo', {
         method: 'POST',
         body: form,

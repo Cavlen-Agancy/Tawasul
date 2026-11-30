@@ -61,7 +61,7 @@ async function onSubmit() {
   <!-- Full viewport wrapper with fixed cover background image -->
   <div
     class="fixed inset-0 h-[100dvh] w-full overflow-y-auto"
-    style="background-image: url('/cover.jpeg'); background-size: cover; background-position: center; background-attachment: fixed; z-index: 0;"
+    style="background-image: url('/img/cover.webp'); background-size: cover; background-position: center; background-attachment: fixed; z-index: 0;"
   >
     <!-- Dark overlay (z-index: 1, rgba 0,0,0,0.5) -->
     <div

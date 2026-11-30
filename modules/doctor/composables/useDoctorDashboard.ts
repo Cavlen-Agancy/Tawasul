@@ -1,3 +1,5 @@
+import { prepareImageForUpload } from '~/lib/image-optimize'
+
 export interface DoctorProfile {
   id: string
   name: string
@@ -66,7 +68,7 @@ export function useDoctorDashboard() {
     error.value = null
     try {
       const form = new FormData()
-      form.append('file', file)
+      form.append('file', await prepareImageForUpload(file))
       const data = await $fetch<{ photoUrl: string }>('/api/doctor/profile/photo', {
         method: 'POST',
         body: form,

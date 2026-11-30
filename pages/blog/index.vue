@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { AlertCircle, ArrowLeft, BookOpen, CalendarDays, ChevronLeft, ChevronRight, Clock, RefreshCw } from 'lucide-vue-next'
-import { absoluteUrl } from '~/lib/blog-seo'
+import { absoluteUrl, safeJsonLd } from '~/lib/blog-seo'
+import { breadcrumbJsonLd } from '~/lib/structured-data'
 import { paginationWindow } from '~/lib/pagination'
 
 definePageMeta({ layout: 'default' })
@@ -82,8 +83,17 @@ useHead(() => ({
     { property: 'og:description', content: 'مقالات وقراءات مختارة من فريق أكاديمية تواصل.' },
     { property: 'og:type', content: 'website' },
     { property: 'og:url', content: canonical.value },
+    { property: 'og:image', content: `${String(baseUrl.value).replace(/\/$/, '')}/img/hero.webp` },
+    { name: 'twitter:card', content: 'summary_large_image' },
   ],
   link: [{ rel: 'canonical', href: canonical.value }],
+  script: [{
+    type: 'application/ld+json',
+    innerHTML: safeJsonLd(breadcrumbJsonLd([
+      { name: 'الرئيسية', path: '/' },
+      { name: 'المدونة', path: '/blog' },
+    ], baseUrl.value)),
+  }],
   htmlAttrs: { dir: 'rtl', lang: 'ar' },
 }))
 </script>
