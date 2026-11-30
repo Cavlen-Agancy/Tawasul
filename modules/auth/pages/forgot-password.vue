@@ -6,6 +6,9 @@ import { usePatientCopy } from '~/lib/patient-copy'
 definePageMeta({ layout: 'default', middleware: 'guest' })
 
 const { c } = usePatientCopy()
+const { t } = useLocale()
+
+useHead(() => ({ title: t('meta.forgotTitle') }))
 
 const email = ref('')
 const error = ref('')

@@ -198,7 +198,7 @@ export const bookingChannels = [
   {
     key: 'in-person',
     category: { ar: 'المقر الرئيسي المباشر', en: 'Our Main Headquarters' },
-    title: { ar: 'الجلسات الحضورية بمقر الأكاديمية', en: 'In-Person Sessions at the Academy' },
+    title: { ar: 'الجلسات الحضورية بمقر تواصل أكاديمي', en: 'In-Person Sessions at the Academy' },
     description: {
       ar: 'جلسات علاجية وجهاً لوجه في غرف استشارة مصممة خصيصاً لتوفير أقصى درجات الهدوء والراحة النفسية، مع إمكانية استخدام أدوات ومقاييس نفسية وعقلية معتمدة.',
       en: 'Face-to-face therapy sessions in consultation rooms designed for maximum calm and psychological comfort, with access to certified psychological and cognitive assessment tools.',

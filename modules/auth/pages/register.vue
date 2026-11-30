@@ -8,6 +8,8 @@ definePageMeta({ layout: 'default', middleware: 'guest' })
 const { fetchMe } = useAuth()
 const { t } = useLocale()
 
+useHead(() => ({ title: t('meta.registerTitle') }))
+
 // Schema messages follow the current site language, so build it per submit.
 function buildRegisterSchema() {
   return z

@@ -78,7 +78,7 @@ useHead(() => ({
     ? `مدونة تواصل أكاديمي — الصفحة ${page.value}`
     : 'مدونة تواصل أكاديمي — مقالات ونصائح',
   meta: [
-    { name: 'description', content: 'مقالات تواصل أكاديمي حول الصحة النفسية والعلاج الأسري والاستشارات، يكتبها فريق الأكاديمية.' },
+    { name: 'description', content: 'مقالات تواصل أكاديمي حول الصحة النفسية والعلاج الأسري والاستشارات، يكتبها فريق تواصل أكاديمي.' },
     { property: 'og:title', content: page.value > 1 ? `مدونة تواصل أكاديمي — الصفحة ${page.value}` : 'مدونة تواصل أكاديمي' },
     { property: 'og:description', content: 'مقالات وقراءات مختارة من فريق تواصل أكاديمي.' },
     { property: 'og:type', content: 'website' },
@@ -111,7 +111,7 @@ useHead(() => ({
           قراءات تساعدك على فهم نفسك ومن حولك
         </h1>
         <p class="mt-4 max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-          مقالات يكتبها ويستعرضها فريق الأكاديمية حول الصحة النفسية، العلاج الأسري، والاستشارات. تصفح المقالات واختر ما يناسبك.
+          مقالات يكتبها ويستعرضها فريق تواصل أكاديمي حول الصحة النفسية، العلاج الأسري، والاستشارات. تصفح المقالات واختر ما يناسبك.
         </p>
         <p v-if="total > 0" class="mt-5 inline-flex items-center gap-2 rounded-full bg-background/70 px-3 py-1.5 text-xs font-semibold text-muted-foreground">
           <span class="size-1.5 rounded-full bg-primary" aria-hidden="true" />

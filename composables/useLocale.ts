@@ -24,6 +24,10 @@ const translations = {
     'meta.homeTitle': 'Tawasul Academy — We Connect, We Understand, We Support',
     'meta.homeDesc': 'Tawasul Academy — psychological, educational and family counseling and speech therapy, online and in person, with full confidentiality.',
     'meta.homeOgDesc': 'Your safe space for psychological, educational and family support — book online or in person.',
+    'meta.loginTitle': 'Log in — Tawasul Academy',
+    'meta.registerTitle': 'Create your account — Tawasul Academy',
+    'meta.forgotTitle': 'Reset your password — Tawasul Academy',
+    'meta.resetTitle': 'Set a new password — Tawasul Academy',
     // Nav / layout
     'nav.skip': 'Skip to content',
     'nav.main': 'Main navigation',
@@ -172,6 +176,10 @@ const translations = {
     'meta.homeTitle': 'تواصل أكاديمي — نتواصل نفهم نساند',
     'meta.homeDesc': 'تواصل أكاديمي — استشارات نفسية وتربوية وأسرية وتخاطب، أونلاين وحضوريًا بسرية تامة.',
     'meta.homeOgDesc': 'مساحتك الآمنة للدعم النفسي والتربوي والأسري — احجز أونلاين أو حضوريًا.',
+    'meta.loginTitle': 'تسجيل الدخول — تواصل أكاديمي',
+    'meta.registerTitle': 'إنشاء حساب — تواصل أكاديمي',
+    'meta.forgotTitle': 'استعادة كلمة المرور — تواصل أكاديمي',
+    'meta.resetTitle': 'تعيين كلمة مرور جديدة — تواصل أكاديمي',
     // Nav / layout
     'nav.skip': 'تخطَّ إلى المحتوى',
     'nav.main': 'التنقل الرئيسي',
@@ -288,7 +296,7 @@ const translations = {
     'faq.title': 'الأسئلة الأكثر شيوعاً',
     'faq.subtitle': 'إجابات موجزة عن تساؤلاتك حول الجلسات، السرية، وآليات المتابعة.',
     // Homepage — contact map
-    'contact.aria': 'موقع الأكاديمية على الخريطة',
+    'contact.aria': 'موقع تواصل أكاديمي على الخريطة',
     'contact.mapTitle': 'موقع تواصل أكاديمي على الخريطة',
     // Register page
     'register.title': 'أنشئ حسابك',

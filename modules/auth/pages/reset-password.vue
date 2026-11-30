@@ -6,6 +6,9 @@ import { usePatientCopy } from '~/lib/patient-copy'
 definePageMeta({ layout: 'default' })
 
 const { c } = usePatientCopy()
+const { t } = useLocale()
+
+useHead(() => ({ title: t('meta.resetTitle') }))
 const route = useRoute()
 
 const newPassword = ref('')

@@ -10,6 +10,8 @@ const route = useRoute()
 const { t } = useLocale()
 const { c } = usePatientCopy()
 
+useHead(() => ({ title: t('meta.loginTitle') }))
+
 // Schema messages follow the current site language, so build it per validation.
 function buildLoginSchema() {
   return z.object({
