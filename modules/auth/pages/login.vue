@@ -5,6 +5,7 @@ import { getApiMessage } from '~/lib/api'
 definePageMeta({ layout: 'default', middleware: 'guest' })
 
 const { login, loading } = useAuth()
+const route = useRoute()
 const { t } = useLocale()
 
 // Schema messages follow the current site language, so build it per validation.
@@ -38,7 +39,8 @@ async function onSubmit() {
   if (!parsed.success) return
 
   try {
-    await login(email.value, password.value)
+    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : undefined
+    await login(email.value, password.value, redirect)
   } catch (e) {
     error.value = getApiMessage(e)
   }

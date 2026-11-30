@@ -321,9 +321,10 @@ export function useBooking() {
   }
 
   /**
-   * Deep links are a prefill, never a shortcut: every value is checked against
-   * the resolved doctor and the server-provided availability, and the wizard
-   * always stays on step 1 for the patient to walk through explicitly.
+   * Deep links are a prefill: every value is checked against the resolved
+   * doctor and the server-provided availability. A ?doctorId= link (the
+   * doctor card "Book" button) skips the doctor step and starts at the date
+   * step; date/time links only prefill values.
    */
   async function initializeFromQuery(query: {
     doctorId?: string | string[]
@@ -336,7 +337,9 @@ export function useBooking() {
     if (!doctor) return
 
     if (selectedDoctor.value?.id !== doctor.id) selectDoctor(doctor)
-    step.value = 1
+    // A doctor arriving via ?doctorId= (doctor card "Book" button) skips the
+    // doctor step and starts at the date step.
+    step.value = 2
 
     const date = typeof query.date === 'string' ? query.date : ''
     const time = typeof query.time === 'string' ? query.time : ''

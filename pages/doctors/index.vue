@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { AlertCircle, RefreshCw, Stethoscope } from 'lucide-vue-next'
 import { siteConfig } from '~/lib/site'
-import { configuredPriceLabel } from '~/lib/doctor-pricing'
+import { bookingAmountCents, configuredPriceLabel } from '~/lib/doctor-pricing'
 import type { PublicDoctor } from '~/modules/booking/composables/types'
 
 definePageMeta({ layout: 'default' })
@@ -30,12 +30,9 @@ async function load() {
 }
 
 function priceLabel(doctor: PublicDoctor): string {
-  const label = configuredPriceLabel(doctor.effectivePriceCents, doctor.currency)
-  return label ? `${label} / ساعة` : 'السعر غير محدد'
-}
-
-function durationLabel(doctor: PublicDoctor): string {
-  return doctor.sessionDuration ? `${doctor.sessionDuration} دقيقة` : 'مدة الجلسة عند الحجز'
+  // Show the price of one session at the configured duration.
+  const sessionCents = bookingAmountCents(doctor.effectivePriceCents, 0, doctor.sessionDuration || 60)
+  return configuredPriceLabel(sessionCents, doctor.currency) ?? 'السعر غير محدد'
 }
 
 onMounted(load)
@@ -79,10 +76,10 @@ onMounted(load)
             v-if="doctor.photo"
             :src="doctor.photo"
             :alt="doctor.name"
-            class="size-14 rounded-full object-cover"
+            class="size-24 rounded-full object-cover"
             loading="lazy"
           >
-          <span v-else class="flex size-14 items-center justify-center rounded-full bg-primary/10 text-lg font-bold text-primary">
+          <span v-else class="flex size-24 items-center justify-center rounded-full bg-primary/10 text-2xl font-bold text-primary">
             {{ doctor.name.slice(0, 1) }}
           </span>
           <div class="min-w-0">
@@ -95,7 +92,6 @@ onMounted(load)
         <p v-if="doctor.bio" class="mt-3 line-clamp-3 text-xs leading-relaxed text-muted-foreground">{{ doctor.bio }}</p>
         <div class="mt-3 flex flex-wrap gap-2 text-xs">
           <span class="rounded-full bg-primary/10 px-2.5 py-1 font-medium text-primary" :data-testid="`directory-price-${doctor.id}`">{{ priceLabel(doctor) }}</span>
-          <span class="rounded-full bg-muted px-2.5 py-1 text-muted-foreground" :data-testid="`directory-duration-${doctor.id}`">{{ durationLabel(doctor) }}</span>
         </div>
         <NuxtLink
           class="mt-4 rounded-xl bg-primary px-4 py-2 text-center text-xs font-semibold text-primary-foreground transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"

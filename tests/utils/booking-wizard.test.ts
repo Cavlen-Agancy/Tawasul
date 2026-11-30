@@ -210,7 +210,7 @@ describe('booking wizard step order and guards', () => {
 })
 
 describe('direct /book query prefill', () => {
-  it('ignores invalid doctor, date and time values without skipping steps', async () => {
+  it('ignores invalid doctor, date and time values while prefilling what is valid', async () => {
     const booking = useBooking()
     await booking.fetchDoctors()
 
@@ -221,7 +221,8 @@ describe('direct /book query prefill', () => {
     await booking.initializeFromQuery({ doctorId: 'doc-1', date: 'not-a-date', time: '09:00' })
     expect(booking.selectedDoctor.value?.id).toBe('doc-1')
     expect(booking.selectedDate.value).toBeNull()
-    expect(booking.step.value).toBe(1)
+    // A valid doctorId skips the doctor step (doctor card "Book" button flow).
+    expect(booking.step.value).toBe(2)
 
     await booking.initializeFromQuery({ doctorId: 'doc-1', date: '2026-11-02', time: '09:00' })
     expect(booking.selectedDate.value).toBeNull()

@@ -56,7 +56,7 @@ export function useAuth() {
     }
   }
 
-  async function login(email: string, password: string): Promise<AuthUser> {
+  async function login(email: string, password: string, redirect?: string): Promise<AuthUser> {
     loading.value = true
     try {
       const loggedIn = await $fetch<AuthUser>('/api/auth/login', {
@@ -68,7 +68,10 @@ export function useAuth() {
         const me = await fetchMe()
         if (me) user.value = me
       }
-      await navigateTo(dashboardFor(user.value?.accountType || loggedIn.accountType))
+      const target = redirect && redirect.startsWith('/') && !redirect.startsWith('//')
+        ? redirect
+        : dashboardFor(user.value?.accountType || loggedIn.accountType)
+      await navigateTo(target)
       return user.value || loggedIn
     } finally {
       loading.value = false

@@ -669,9 +669,9 @@ const courses: LocalizedCourse[] = [
             v-if="doctor.photo"
             :src="doctor.photo"
             :alt="doctor.name"
-            class="size-14 rounded-full object-cover"
+            class="size-20 rounded-full object-cover"
           >
-          <span v-else class="flex size-14 items-center justify-center rounded-full bg-primary/10 text-lg font-bold text-primary">
+          <span v-else class="flex size-20 items-center justify-center rounded-full bg-primary/10 text-xl font-bold text-primary">
             {{ doctor.name.slice(0, 1) }}
           </span>
           <span class="min-w-0">

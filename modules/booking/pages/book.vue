@@ -527,7 +527,7 @@ onMounted(async () => {
               class="mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-3"
               data-testid="selected-doctor-summary"
             >
-              <Avatar class="size-11 shrink-0">
+              <Avatar class="size-14 shrink-0">
                 <AvatarImage v-if="selectedDoctor.photo" :src="selectedDoctor.photo" :alt="selectedDoctor.name" />
                 <AvatarFallback class="text-sm font-semibold text-primary">
                   {{ selectedDoctor.name.slice(0, 1).toUpperCase() }}
@@ -674,7 +674,7 @@ onMounted(async () => {
                 <div>
                   <div class="flex flex-col items-center text-center">
                     <div class="relative">
-                      <Avatar class="size-16 rounded-full border-2 border-border/60 shadow-xs dark:border-border/60">
+                      <Avatar class="size-20 rounded-full border-2 border-border/60 shadow-xs dark:border-border/60">
                         <AvatarImage v-if="doctor.photo" :src="doctor.photo" :alt="doctor.name" />
                         <AvatarFallback class="bg-[#FCE4F3] text-xl font-bold text-[#E91E8C] dark:bg-primary/20 dark:text-primary">
                           {{ doctor.name.slice(0, 1).toUpperCase() }}
