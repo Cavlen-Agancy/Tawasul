@@ -62,8 +62,10 @@ export default defineEventHandler(async (event) => {
       gatewayReference: p.gatewayReference,
       patientName: p.booking.user.name,
       doctorName: p.booking.doctor?.user.name ?? null,
-      service: p.booking.service,
+      service: p.booking.sessionType === 'IN_CLINIC' ? 'In-Clinic Session' : p.booking.service,
       bookingDate: formatDateUTC(p.booking.date),
+      bookingId: p.bookingId,
+      bookingStatus: p.booking.status,
     })),
     summary: {
       totalRevenue: Number(successSum._sum.amount ?? 0),

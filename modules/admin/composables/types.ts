@@ -19,10 +19,17 @@ export interface PendingBooking {
   patientEmail: string
   patientPhone: string
   doctorId?: string | null
+  doctorName?: string | null
   date: string
   startTime: string
   endTime: string
+  service?: string
+  sessionType?: string
   status: string
+  paymentStatus?: string | null
+  amount?: number | null
+  currency?: string | null
+  holdExpiresAt?: string | null
   createdAt: string
 }
 
@@ -163,7 +170,12 @@ export interface AdminBooking {
   startTime: string
   endTime: string
   service: string
+  sessionType?: string
   status: string
+  notes?: string | null
+  paymentStatus?: string | null
+  amount?: number | null
+  currency?: string | null
   createdAt: string
 }
 
@@ -180,6 +192,8 @@ export interface AdminPayment {
   doctorName: string | null
   service: string
   bookingDate: string
+  bookingId: string
+  bookingStatus: string
 }
 
 export interface PaymentsSummary {
@@ -252,6 +266,8 @@ export interface AdminSettings {
 export interface AdminOverview {
   totalBookingsThisMonth: number
   totalBookingsAllTime: number
+  confirmedBookingsThisMonth: number
+  pendingBookings: number
   totalRevenueThisMonth: number
   totalRevenueAllTime: number
   totalActivePatients: number

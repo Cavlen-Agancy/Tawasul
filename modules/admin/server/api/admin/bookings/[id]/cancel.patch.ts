@@ -29,11 +29,18 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Booking is already cancelled' })
   }
 
-  await prisma.$transaction([
-    prisma.booking.update({ where: { id }, data: { status: 'CANCELLED' } }),
+  // A cancellation must leave no live charge behind: a captured payment is
+  // recorded as refunded, and a still-pending gateway hold is voided (FAILED)
+  // so it stops blocking the slot and the payment-gateway settings.
+  const [, refunded, voided] = await prisma.$transaction([
+    prisma.booking.update({ where: { id }, data: { status: 'CANCELLED', holdExpiresAt: null } }),
     prisma.payment.updateMany({
       where: { bookingId: id, status: 'SUCCESS' },
       data: { status: 'REFUNDED' },
+    }),
+    prisma.payment.updateMany({
+      where: { bookingId: id, status: 'PENDING' },
+      data: { status: 'FAILED' },
     }),
   ])
 
@@ -52,5 +59,9 @@ export default defineEventHandler(async (event) => {
     console.error('[admin] Booking cancellation email could not be sent:', error)
   }
 
-  return { message: 'Booking cancelled successfully' }
+  return {
+    message: 'Booking cancelled successfully',
+    paymentsRefunded: refunded.count,
+    paymentsVoided: voided.count,
+  }
 })

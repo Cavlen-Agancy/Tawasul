@@ -93,6 +93,10 @@ const canSeeOverview = computed(() => {
   )
 })
 
+function mobileNavLabel(label: string): string {
+  return label.replace('Manage ', '').replace('All ', '')
+}
+
 const visibleNavItems = computed(() =>
   navItems.filter((item) => {
     if (item.to === '/admin') {
@@ -200,32 +204,29 @@ const isActive = (to: string) => route.path.startsWith(to)
         </button>
       </nav>
 
-      <div class="flex-1 overflow-auto">
+      <div class="flex-1 overflow-auto pb-28 lg:pb-0">
         <Toaster />
         <slot />
       </div>
 
-      <nav class="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-border bg-card/95 backdrop-blur py-2 lg:hidden">
+      <!-- Mobile bottom nav: a 4-column grid so every item (Blog, Settings)
+           stays on screen instead of overflowing a 390px viewport. Logout
+           lives in the hamburger menu. -->
+      <nav
+        class="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 gap-1 border-t border-border bg-card/95 px-2 py-2 backdrop-blur lg:hidden"
+        data-testid="mobile-admin-nav"
+      >
         <NuxtLink
           v-for="item in visibleNavItems"
           :key="item.to"
           :to="item.to"
           :data-testid="`mobile-${item.dataTestId}`"
-          class="flex min-w-[64px] flex-1 flex-col items-center gap-1 py-1 text-[11px] font-medium"
+          class="flex flex-col items-center gap-1 rounded-lg px-1 py-1 text-[10px] font-medium leading-tight"
           :class="isActive(item.to) ? 'text-primary' : 'text-muted-foreground'"
         >
           <component :is="item.icon" class="size-5" />
-          <span>{{ item.label }}</span>
+          <span class="w-full truncate text-center">{{ mobileNavLabel(item.label) }}</span>
         </NuxtLink>
-        <button
-          type="button"
-          class="flex min-w-[64px] flex-1 flex-col items-center gap-1 py-1 text-[11px] font-medium text-muted-foreground"
-          data-testid="mobile-nav-admin-logout"
-          @click="logout()"
-        >
-          <LogOut class="size-5" />
-          <span>Logout</span>
-        </button>
       </nav>
     </main>
   </div>

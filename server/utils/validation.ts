@@ -81,6 +81,16 @@ export const assignDoctorSchema = z.object({
   doctorId: z.string().min(1, 'Doctor ID is required'),
 })
 
+export const bookingRescheduleSchema = z.object({
+  date: z.string().regex(dateRegex, 'Invalid date format'),
+  startTime: z.string().regex(timeRegex, 'Invalid time format'),
+  endTime: z.string().regex(timeRegex, 'Invalid time format'),
+})
+
+export const adminPaymentActionSchema = z.object({
+  action: z.enum(['mark-paid', 'void', 'refund']),
+})
+
 export const doctorProfilePatchSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters').max(100),
   phone: z.string().max(30).optional().or(z.literal('')),

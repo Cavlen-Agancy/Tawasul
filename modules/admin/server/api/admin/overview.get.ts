@@ -29,6 +29,8 @@ export default defineEventHandler(async (event) => {
   const [
     totalBookingsThisMonth,
     totalBookingsAllTime,
+    confirmedThisMonth,
+    pendingThisMonth,
     revenueMonth,
     revenueAll,
     totalActivePatients,
@@ -36,9 +38,15 @@ export default defineEventHandler(async (event) => {
     recent,
   ] = await Promise.all([
     prisma.booking.count({
+      where: { createdAt: { gte: monthStart } },
+    }),
+    prisma.booking.count({}),
+    prisma.booking.count({
       where: { status: 'CONFIRMED', createdAt: { gte: monthStart } },
     }),
-    prisma.booking.count({ where: { status: 'CONFIRMED' } }),
+    prisma.booking.count({
+      where: { status: 'PENDING' },
+    }),
     prisma.payment.aggregate({
       where: { status: 'SUCCESS', createdAt: { gte: monthStart } },
       _sum: { amount: true },
@@ -64,6 +72,8 @@ export default defineEventHandler(async (event) => {
   return {
     totalBookingsThisMonth,
     totalBookingsAllTime,
+    confirmedBookingsThisMonth: confirmedThisMonth,
+    pendingBookings: pendingThisMonth,
     totalRevenueThisMonth: Number(revenueMonth._sum.amount ?? 0),
     totalRevenueAllTime: Number(revenueAll._sum.amount ?? 0),
     totalActivePatients,

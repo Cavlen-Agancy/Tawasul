@@ -206,6 +206,82 @@ export function useAdminDashboard() {
     return false
   }
 
+  async function confirmBooking(bookingId: string): Promise<boolean> {
+    const data = await unwrap(() =>
+      $fetch<{ booking: { id: string; status: string } }>(
+        `/api/admin/bookings/${bookingId}/confirm`,
+        { method: 'PATCH' },
+      ),
+    )
+    if (data?.booking) {
+      bookings.value = bookings.value.map((b) =>
+        b.id === bookingId ? { ...b, status: data.booking.status } : b,
+      )
+      pendingBookings.value = pendingBookings.value.filter((b) => b.id !== bookingId)
+      return true
+    }
+    return false
+  }
+
+  async function rescheduleBooking(
+    bookingId: string,
+    input: { date: string; startTime: string; endTime: string },
+  ): Promise<boolean> {
+    const data = await unwrap(() =>
+      $fetch<{ booking: { id: string; date: string; startTime: string; endTime: string; status: string } }>(
+        `/api/admin/bookings/${bookingId}/reschedule`,
+        { method: 'PATCH', body: input },
+      ),
+    )
+    if (data?.booking) {
+      const patch = {
+        date: data.booking.date,
+        startTime: data.booking.startTime,
+        endTime: data.booking.endTime,
+        status: data.booking.status,
+      }
+      bookings.value = bookings.value.map((b) => (b.id === bookingId ? { ...b, ...patch } : b))
+      pendingBookings.value = pendingBookings.value.map((b) => (b.id === bookingId ? { ...b, ...patch } : b))
+      return true
+    }
+    return false
+  }
+
+  async function reassignDoctor(bookingId: string, doctorId: string): Promise<boolean> {
+    const data = await unwrap(() =>
+      $fetch<{ booking: { id: string; doctorId: string | null; doctorName?: string; status: string } }>(
+        `/api/admin/bookings/${bookingId}/reassign`,
+        { method: 'PATCH', body: { doctorId } },
+      ),
+    )
+    if (data?.booking) {
+      const patch = { doctorId: data.booking.doctorId, doctorName: data.booking.doctorName ?? null }
+      bookings.value = bookings.value.map((b) => (b.id === bookingId ? { ...b, ...patch } : b))
+      pendingBookings.value = pendingBookings.value.map((b) => (b.id === bookingId ? { ...b, ...patch } : b))
+      return true
+    }
+    return false
+  }
+
+  async function updatePayment(
+    paymentId: string,
+    action: 'mark-paid' | 'void' | 'refund',
+  ): Promise<{ paymentStatus: string; bookingStatus: string } | null> {
+    const data = await unwrap(() =>
+      $fetch<{ payment: { id: string; status: string }; booking: { id: string; status: string } }>(
+        `/api/admin/payments/${paymentId}`,
+        { method: 'PATCH', body: { action } },
+      ),
+    )
+    if (data?.payment) {
+      payments.value = payments.value.map((p) =>
+        p.id === paymentId ? { ...p, status: data.payment.status, bookingStatus: data.booking.status } : p,
+      )
+      return { paymentStatus: data.payment.status, bookingStatus: data.booking.status }
+    }
+    return null
+  }
+
   async function fetchActiveDoctors() {
     const data = await unwrap(() => $fetch<{ doctors: AdminDoctor[] }>('/api/admin/doctors?active=true'))
     if (data) activeDoctors.value = data.doctors ?? []
@@ -776,6 +852,10 @@ export function useAdminDashboard() {
     fetchBookings,
     cancelBooking,
     assignDoctor,
+    confirmBooking,
+    rescheduleBooking,
+    reassignDoctor,
+    updatePayment,
     fetchActiveDoctors,
     fetchDoctorDayBookings,
     fetchDoctors,

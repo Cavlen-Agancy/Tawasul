@@ -27,6 +27,7 @@ export default defineEventHandler(async (event) => {
     include: {
       user: { select: { name: true, email: true, phone: true } },
       doctor: { include: { user: { select: { name: true } } } },
+      payment: { select: { status: true, amount: true, currency: true } },
     },
     orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
   })
@@ -43,7 +44,12 @@ export default defineEventHandler(async (event) => {
       startTime: b.startTime,
       endTime: b.endTime,
       service: b.sessionType === 'IN_CLINIC' ? 'In-Clinic Session' : b.service,
+      sessionType: b.sessionType,
       status: b.status,
+      notes: b.notes,
+      paymentStatus: b.payment?.status ?? null,
+      amount: b.payment ? Number(b.payment.amount) : null,
+      currency: b.payment?.currency ?? null,
       createdAt: b.createdAt,
     })),
   }

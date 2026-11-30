@@ -47,6 +47,9 @@ const {
   fetchDoctorDayBookings,
   assignDoctor,
   cancelBooking,
+  confirmBooking,
+  rescheduleBooking,
+  reassignDoctor,
 } = useAdminDashboard()
 
 const { toast } = useToast()
@@ -306,29 +309,48 @@ function openDetail(booking: AdminBooking) {
   candidateDoctorBookings.value = []
   assignError.value = ''
   showCancelConfirm.value = false
+  rescheduleOpen.value = false
+  rescheduleError.value = ''
+  reassignDoctorId.value = ''
+  reassignConflict.value = ''
+  reassignError.value = ''
+  confirmError.value = ''
   detailOpen.value = true
   if (booking.status === 'PENDING' && !booking.doctorId && canAssign.value) {
     void fetchActiveDoctors()
   }
 }
 
-function openAssignForPending(pending: PendingBooking) {
+function openPendingDetail(pending: PendingBooking) {
   const booking: AdminBooking = {
     id: pending.id,
     patientName: pending.patientName,
     patientEmail: pending.patientEmail,
     patientPhone: pending.patientPhone,
-    doctorId: null,
-    doctorName: null,
+    doctorId: pending.doctorId ?? null,
+    doctorName: pending.doctorName ?? null,
     date: pending.date,
     startTime: pending.startTime,
     endTime: pending.endTime,
-    service: 'Mental Health Counseling',
+    service: pending.service || 'Mental Health Counseling',
+    sessionType: pending.sessionType,
     status: 'PENDING',
+    paymentStatus: pending.paymentStatus ?? null,
+    amount: pending.amount ?? null,
+    currency: pending.currency ?? null,
     createdAt: pending.createdAt,
   }
   openDetail(booking)
   mobileSidebarOpen.value = false
+}
+
+function doctorLabel(name?: string | null): string {
+  if (!name) return ''
+  return name.startsWith('Dr.') ? name : `Dr. ${name}`
+}
+
+function sessionDuration(start: string, end: string): number {
+  return Math.max(0, timeToMinutes(end) - timeToMinutes(start))
 }
 
 async function confirmDetailAssign() {
@@ -372,7 +394,7 @@ async function confirmCancel() {
   try {
     const ok = await cancelBooking(detailTarget.value.id)
     if (ok) {
-      toast({ title: 'Booking cancelled and payment refunded', variant: 'success' })
+      toast({ title: 'Booking cancelled · payment record updated', variant: 'success' })
       detailOpen.value = false
       showCancelConfirm.value = false
       detailTarget.value = null
@@ -388,6 +410,154 @@ async function confirmCancel() {
     toast({ title: 'Could not cancel booking', variant: 'destructive' })
   } finally {
     cancelling.value = false
+  }
+}
+
+// Reschedule state
+const rescheduleOpen = ref(false)
+const rescheduleDate = ref('')
+const rescheduleStart = ref('')
+const rescheduleEnd = ref('')
+const rescheduling = ref(false)
+const rescheduleError = ref('')
+
+// Manual confirmation state
+const confirming = ref(false)
+const confirmError = ref('')
+
+// Reassign state
+const reassignDoctorId = ref('')
+const reassigning = ref(false)
+const reassignError = ref('')
+const reassignConflict = ref('')
+
+function openReschedule() {
+  if (!detailTarget.value) return
+  rescheduleDate.value = detailTarget.value.date
+  rescheduleStart.value = detailTarget.value.startTime
+  rescheduleEnd.value = detailTarget.value.endTime
+  rescheduleError.value = ''
+  rescheduleOpen.value = true
+  nextTick(() => {
+    document
+      .querySelector('[data-testid="reschedule-confirm"]')
+      ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  })
+}
+
+function onRescheduleStartChange() {
+  if (!detailTarget.value) return
+  const duration = sessionDuration(detailTarget.value.startTime, detailTarget.value.endTime)
+  const startMinutes = timeToMinutes(rescheduleStart.value || '00:00')
+  const endMinutes = Math.min(startMinutes + duration, 24 * 60)
+  const hh = String(Math.floor(endMinutes / 60)).padStart(2, '0')
+  const mm = String(endMinutes % 60).padStart(2, '0')
+  rescheduleEnd.value = `${hh}:${mm}`
+}
+
+async function confirmReschedule() {
+  if (!detailTarget.value || rescheduling.value) return
+  rescheduling.value = true
+  rescheduleError.value = ''
+
+  const target = detailTarget.value
+  const ok = await rescheduleBooking(target.id, {
+    date: rescheduleDate.value,
+    startTime: rescheduleStart.value,
+    endTime: rescheduleEnd.value,
+  })
+  rescheduling.value = false
+
+  if (ok) {
+    detailTarget.value = {
+      ...target,
+      date: rescheduleDate.value,
+      startTime: rescheduleStart.value,
+      endTime: rescheduleEnd.value,
+    }
+    rescheduleOpen.value = false
+    toast({ title: 'Session rescheduled', variant: 'success' })
+    await Promise.all([
+      refetchForCurrentRange(),
+      fetchPendingBookings(),
+      fetchMiniMonthBookings(),
+    ])
+  } else {
+    rescheduleError.value = error.value || 'Could not reschedule this session'
+  }
+}
+
+async function confirmPendingBooking() {
+  if (!detailTarget.value || confirming.value) return
+  confirming.value = true
+  confirmError.value = ''
+
+  const target = detailTarget.value
+  const ok = await confirmBooking(target.id)
+  confirming.value = false
+
+  if (ok) {
+    detailTarget.value = { ...target, status: 'CONFIRMED' }
+    toast({ title: 'Booking confirmed', variant: 'success' })
+    await Promise.all([
+      refetchForCurrentRange(),
+      fetchPendingBookings(),
+      fetchMiniMonthBookings(),
+    ])
+  } else {
+    confirmError.value = error.value || 'Could not confirm this booking'
+  }
+}
+
+async function onSelectReassignDoctor(doctorId: string) {
+  reassignDoctorId.value = doctorId
+  reassignConflict.value = ''
+  reassignError.value = ''
+  if (!doctorId || !detailTarget.value) return
+
+  const target = detailTarget.value
+  try {
+    const list = await fetchDoctorDayBookings(doctorId, target.date)
+    const clash = list.find(
+      (b) =>
+        b.id !== target.id &&
+        b.status !== 'CANCELLED' &&
+        hasTimeConflict(b.startTime, b.endTime, target.startTime, target.endTime),
+    )
+    if (clash) {
+      reassignConflict.value = `Already booked ${formatTimeRange(clash.startTime, clash.endTime)} with ${clash.patientName}`
+    }
+  } catch {
+    reassignConflict.value = ''
+  }
+}
+
+async function confirmReassign() {
+  if (!detailTarget.value || !reassignDoctorId.value || reassigning.value || reassignConflict.value) return
+  reassigning.value = true
+  reassignError.value = ''
+
+  const target = detailTarget.value
+  const doctorId = reassignDoctorId.value
+  const ok = await reassignDoctor(target.id, doctorId)
+  reassigning.value = false
+
+  if (ok) {
+    const doctor = activeDoctors.value.find((d) => d.id === doctorId)
+    detailTarget.value = {
+      ...target,
+      doctorId,
+      doctorName: doctor?.name ?? target.doctorName,
+    }
+    reassignDoctorId.value = ''
+    toast({ title: 'Doctor changed', variant: 'success' })
+    await Promise.all([
+      refetchForCurrentRange(),
+      fetchPendingBookings(),
+      fetchMiniMonthBookings(),
+    ])
+  } else {
+    reassignError.value = error.value || 'Could not change the doctor'
   }
 }
 
@@ -955,15 +1125,19 @@ onMounted(async () => {
                 <Check class="size-5" />
               </div>
               <p class="mt-2 text-xs font-semibold text-foreground">No pending bookings</p>
-              <p class="mt-0.5 text-[11px] text-muted-foreground">All session requests are confirmed.</p>
+              <p class="mt-0.5 text-[11px] text-muted-foreground">Every session request is confirmed.</p>
             </div>
 
             <!-- List of pending cards -->
             <div
               v-for="b in pendingBookings"
               :key="b.id"
-              class="group relative rounded-xl border border-border/80 bg-muted/25 hover:bg-muted/50 p-3 transition-all hover:border-primary/40 hover:shadow-xs"
+              class="group relative cursor-pointer rounded-xl border border-border/80 bg-muted/25 hover:bg-muted/50 p-3 transition-all hover:border-primary/40 hover:shadow-xs"
               :data-testid="`pending-item-${b.id}`"
+              role="button"
+              tabindex="0"
+              @click="openPendingDetail(b)"
+              @keydown.enter="openPendingDetail(b)"
             >
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0 flex-1">
@@ -973,8 +1147,11 @@ onMounted(async () => {
                   <p class="mt-0.5 text-[11px] text-muted-foreground truncate" data-testid="booking-time">
                     📅 {{ formatPendingDate(b.date, b.startTime) }}
                   </p>
+                  <p class="mt-0.5 text-[11px] truncate" :class="b.doctorId ? 'text-muted-foreground' : 'font-semibold text-amber-700 dark:text-amber-300'">
+                    {{ b.doctorId ? doctorLabel(b.doctorName) : 'No doctor assigned' }}
+                  </p>
                   <p class="mt-0.5 text-[11px] text-muted-foreground/80 truncate">
-                    ✉️ {{ b.patientEmail }}
+                    {{ b.service || 'Session' }}<template v-if="b.paymentStatus"> · payment {{ b.paymentStatus }}</template>
                   </p>
                 </div>
                 <Button
@@ -983,7 +1160,7 @@ onMounted(async () => {
                   size="sm"
                   class="h-7 px-2.5 text-xs text-primary border-primary/40 hover:bg-primary/10 hover:text-primary font-semibold shrink-0"
                   :data-testid="`assign-${b.id}`"
-                  @click="openAssignForPending(b)"
+                  @click.stop="openPendingDetail(b)"
                 >
                   Assign
                 </Button>
@@ -1146,7 +1323,10 @@ onMounted(async () => {
                     <Clock class="size-3.5 text-primary" />
                     Time
                   </span>
-                  <span class="font-semibold text-foreground">{{ formatTimeRange(detailTarget.startTime, detailTarget.endTime) }} (60 min)</span>
+                  <span class="font-semibold text-foreground">
+                    {{ formatTimeRange(detailTarget.startTime, detailTarget.endTime) }}
+                    ({{ sessionDuration(detailTarget.startTime, detailTarget.endTime) }} min)
+                  </span>
                 </div>
                 <div class="flex items-center justify-between p-3">
                   <span class="flex items-center gap-2 text-muted-foreground">
@@ -1157,10 +1337,38 @@ onMounted(async () => {
                 </div>
                 <div class="flex items-center justify-between p-3">
                   <span class="flex items-center gap-2 text-muted-foreground">
+                    <CalendarIcon class="size-3.5 text-primary" />
+                    Format
+                  </span>
+                  <span class="font-semibold text-foreground">
+                    {{ detailTarget.sessionType === 'IN_CLINIC' ? 'In-clinic' : 'Online' }}
+                  </span>
+                </div>
+                <div class="flex items-center justify-between p-3">
+                  <span class="flex items-center gap-2 text-muted-foreground">
                     <CreditCard class="size-3.5 text-primary" />
                     Price
                   </span>
-                  <span class="font-bold text-primary">EGP 200</span>
+                  <span class="font-bold text-primary">
+                    <template v-if="detailTarget.amount != null">
+                      {{ detailTarget.amount }} {{ detailTarget.currency || 'EGP' }}
+                    </template>
+                    <template v-else>No payment recorded</template>
+                  </span>
+                </div>
+                <div class="flex items-center justify-between p-3">
+                  <span class="flex items-center gap-2 text-muted-foreground">
+                    <CreditCard class="size-3.5 text-primary" />
+                    Payment
+                  </span>
+                  <span class="font-semibold text-foreground">{{ detailTarget.paymentStatus || 'None' }}</span>
+                </div>
+                <div v-if="detailTarget.notes" class="p-3">
+                  <span class="flex items-center gap-2 text-muted-foreground">
+                    <Mail class="size-3.5 text-primary" />
+                    Patient note
+                  </span>
+                  <p class="mt-1 text-xs leading-relaxed text-foreground whitespace-pre-line">{{ detailTarget.notes }}</p>
                 </div>
               </div>
             </div>
@@ -1178,8 +1386,8 @@ onMounted(async () => {
                   </AvatarFallback>
                 </Avatar>
                 <div class="min-w-0 flex-1">
-                  <p class="truncate text-sm font-bold text-foreground">Dr. {{ detailTarget.doctorName }}</p>
-                  <p class="text-xs text-muted-foreground">Counselor & Therapist</p>
+                  <p class="truncate text-sm font-bold text-foreground">{{ doctorLabel(detailTarget.doctorName) }}</p>
+                  <p class="text-xs text-muted-foreground">Assigned counselor</p>
                 </div>
               </div>
 
@@ -1286,15 +1494,142 @@ onMounted(async () => {
               </div>
             </div>
 
-            <!-- Cancel Booking Section (CONFIRMED bookings only) -->
+            <!-- Manual confirmation (PENDING with a doctor) -->
             <div
-              v-if="detailTarget.status === 'CONFIRMED' && canDelete"
+              v-if="detailTarget.status === 'PENDING' && detailTarget.doctorId && canAssign"
+              class="border-t border-border/70 pt-4 space-y-2"
+            >
+              <p class="text-xs font-bold text-foreground">Confirm without payment</p>
+              <p class="text-[11px] leading-relaxed text-muted-foreground">
+                Use this when the session is settled outside the gateway (cash, transfer, or a payment you already verified). The patient and the doctor get a confirmation email.
+              </p>
+              <p v-if="confirmError" class="text-xs text-destructive">{{ confirmError }}</p>
+              <Button
+                class="w-full"
+                :disabled="confirming"
+                data-testid="confirm-booking"
+                @click="confirmPendingBooking"
+              >
+                <span v-if="confirming" class="mr-2 size-3.5 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent" />
+                {{ confirming ? 'Confirming…' : 'Confirm booking' }}
+              </Button>
+            </div>
+
+            <!-- Change doctor -->
+            <div
+              v-if="detailTarget.doctorId && detailTarget.status !== 'CANCELLED' && canAssign"
+              class="border-t border-border/70 pt-4 space-y-2"
+            >
+              <p class="text-xs font-bold text-foreground">Change doctor</p>
+              <select
+                v-model="reassignDoctorId"
+                class="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs font-medium text-foreground outline-none focus:border-primary"
+                data-testid="reassign-doctor-select"
+                @change="onSelectReassignDoctor(reassignDoctorId)"
+              >
+                <option value="" disabled>Select a doctor…</option>
+                <option
+                  v-for="doc in activeDoctors"
+                  :key="doc.id"
+                  :value="doc.id"
+                  :disabled="doc.id === detailTarget.doctorId"
+                >
+                  {{ doc.name }}
+                </option>
+              </select>
+              <p v-if="reassignConflict" class="text-xs text-destructive">⚠️ {{ reassignConflict }}</p>
+              <p v-if="reassignError" class="text-xs text-destructive">{{ reassignError }}</p>
+              <Button
+                v-if="reassignDoctorId"
+                class="w-full"
+                :disabled="reassigning || !!reassignConflict"
+                data-testid="reassign-confirm"
+                @click="confirmReassign"
+              >
+                {{ reassigning ? 'Saving…' : 'Move to this doctor' }}
+              </Button>
+            </div>
+
+            <!-- Reschedule -->
+            <div
+              v-if="detailTarget.status !== 'CANCELLED' && canAssign"
+              class="border-t border-border/70 pt-4 space-y-2"
+            >
+              <button
+                v-if="!rescheduleOpen"
+                type="button"
+                class="flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
+                data-testid="reschedule-booking"
+                @click="openReschedule"
+              >
+                <Clock class="size-3.5" />
+                Reschedule session
+              </button>
+
+              <div v-else class="rounded-2xl border border-border/80 bg-muted/20 p-4 space-y-3">
+                <p class="text-xs font-bold text-foreground">New time</p>
+                <div class="grid grid-cols-2 gap-2">
+                  <label class="text-[11px] text-muted-foreground">
+                    Date
+                    <input
+                      v-model="rescheduleDate"
+                      type="date"
+                      class="mt-1 w-full rounded-xl border border-border bg-background px-2.5 py-2 text-xs text-foreground outline-none focus:border-primary"
+                      data-testid="reschedule-date"
+                    >
+                  </label>
+                  <label class="text-[11px] text-muted-foreground">
+                    Start
+                    <input
+                      v-model="rescheduleStart"
+                      type="time"
+                      step="900"
+                      class="mt-1 w-full rounded-xl border border-border bg-background px-2.5 py-2 text-xs text-foreground outline-none focus:border-primary"
+                      data-testid="reschedule-start"
+                      @change="onRescheduleStartChange"
+                    >
+                  </label>
+                </div>
+                <p class="text-[11px] text-muted-foreground">
+                  Ends at {{ rescheduleEnd }} ({{ sessionDuration(rescheduleStart, rescheduleEnd) }} min)
+                </p>
+                <p v-if="rescheduleError" class="text-xs text-destructive">{{ rescheduleError }}</p>
+                <div class="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    class="flex-1 text-xs"
+                    :disabled="rescheduling"
+                    data-testid="reschedule-confirm"
+                    @click="confirmReschedule"
+                  >
+                    <span v-if="rescheduling" class="mr-2 size-3.5 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent" />
+                    {{ rescheduling ? 'Saving…' : 'Move session' }}
+                  </Button>
+                  <Button variant="outline" size="sm" class="text-xs" @click="rescheduleOpen = false">
+                    Cancel
+                  </Button>
+                </div>
+                <p class="text-[11px] text-muted-foreground">
+                  Only open slots for this doctor are accepted.
+                </p>
+              </div>
+            </div>
+
+            <!-- Cancel Booking Section -->
+            <div
+              v-if="detailTarget.status !== 'CANCELLED' && canDelete"
               class="border-t border-border/70 pt-4"
             >
               <!-- Inline Confirmation Dialog -->
               <div v-if="showCancelConfirm" class="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 space-y-3">
                 <p class="text-xs font-semibold text-destructive">
-                  Are you sure? This will cancel the appointment and refund the payment. This action cannot be undone.
+                  <template v-if="detailTarget.status === 'PENDING'">
+                    Cancel this pending request? A pending payment is voided and the slot is released.
+                  </template>
+                  <template v-else>
+                    Cancel this session? A captured payment is recorded as refunded and the slot is released.
+                  </template>
+                  This cannot be undone.
                 </p>
                 <div class="flex items-center gap-2">
                   <Button

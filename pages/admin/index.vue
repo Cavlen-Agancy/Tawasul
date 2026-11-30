@@ -14,6 +14,11 @@ definePageMeta({ layout: 'admin', middleware: 'staff-only' })
 const { overview, loading, error, fetchOverview } = useAdminDashboard()
 const { user, hasPermission } = useAuth()
 
+function doctorLabel(name?: string | null): string {
+  if (!name) return ''
+  return name.startsWith('Dr.') ? name : `Dr. ${name}`
+}
+
 const canSeeOverview = computed(() => {
   if (!user.value) return false
   if (user.value.accountType === 'ADMIN') return true
@@ -157,7 +162,9 @@ onMounted(() => {
                 {{ overview.totalBookingsThisMonth }}
               </p>
               <p class="mt-1 text-xs text-muted-foreground">
-                Confirmed this month · {{ overview.totalBookingsAllTime }} all time
+                {{ overview.confirmedBookingsThisMonth }} confirmed ·
+                {{ overview.pendingBookings }} pending ·
+                {{ overview.totalBookingsAllTime }} all time
               </p>
             </CardContent>
           </Card>
@@ -250,7 +257,7 @@ onMounted(() => {
                 <TableBody>
                   <TableRow v-for="b in overview.recentBookings" :key="b.id" :data-testid="`recent-booking-${b.id}`">
                     <TableCell class="font-medium text-foreground">{{ b.patientName }}</TableCell>
-                    <TableCell class="text-muted-foreground">{{ b.doctorName || 'Unassigned' }}</TableCell>
+                    <TableCell class="text-muted-foreground">{{ b.doctorName ? doctorLabel(b.doctorName) : 'Unassigned' }}</TableCell>
                     <TableCell>{{ formatDate(b.date) }}</TableCell>
                     <TableCell class="max-w-[200px] truncate text-muted-foreground">{{ b.service }}</TableCell>
                     <TableCell>

@@ -37,9 +37,21 @@ const {
   error,
   fetchPayments,
   fetchActiveDoctors,
+  updatePayment,
 } = useAdminDashboard()
 
 const { toast } = useToast()
+const { hasPermission } = useAuth()
+
+const canManagePayments = computed(() => hasPermission('PAYMENTS', 'UPDATE'))
+const paymentActionBusy = ref<'mark-paid' | 'void' | 'refund' | null>(null)
+const confirmPaymentAction = ref<'mark-paid' | 'void' | 'refund' | null>(null)
+const paymentActionError = ref('')
+
+function doctorLabel(name?: string | null): string {
+  if (!name) return ''
+  return name.startsWith('Dr.') ? name : `Dr. ${name}`
+}
 
 const filters = ref({ start: '', end: '', doctorId: '', status: '' })
 const localSearch = ref('')
@@ -76,6 +88,69 @@ function clearFilters() {
   localSearch.value = ''
   currentPage.value = 1
   void fetchPayments()
+}
+
+function currentFilterQuery(): Record<string, string> {
+  const q: Record<string, string> = {}
+  if (filters.value.start) q.start = filters.value.start
+  if (filters.value.end) q.end = filters.value.end
+  if (filters.value.doctorId) q.doctorId = filters.value.doctorId
+  if (filters.value.status) q.status = filters.value.status
+  return q
+}
+
+function refreshPayments() {
+  void fetchPayments(currentFilterQuery())
+}
+
+const paymentActionCopy: Record<'mark-paid' | 'void' | 'refund', { title: string; body: string; cta: string }> = {
+  'mark-paid': {
+    title: 'Mark as paid',
+    body: 'Record that this payment was received outside the gateway (cash, transfer, or a gateway that never reported back). A pending booking is confirmed when its slot is still free.',
+    cta: 'Mark as paid',
+  },
+  void: {
+    title: 'Void payment',
+    body: 'Void this pending payment. The hold is released and the transaction stops blocking the payment-gateway settings. No money moves.',
+    cta: 'Void payment',
+  },
+  refund: {
+    title: 'Record refund',
+    body: 'Record that this payment was refunded. Issue the actual refund in the gateway dashboard first: this only updates the record and cancels the booking.',
+    cta: 'Record refund',
+  },
+}
+
+function showPaymentConfirm(action: 'mark-paid' | 'void' | 'refund') {
+  confirmPaymentAction.value = action
+  paymentActionError.value = ''
+  nextTick(() => {
+    document
+      .querySelector('[data-testid="payment-action-confirm"]')
+      ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  })
+}
+
+async function runPaymentAction(action: 'mark-paid' | 'void' | 'refund') {
+  if (!detailPayment.value || paymentActionBusy.value) return
+  paymentActionBusy.value = action
+  paymentActionError.value = ''
+
+  const result = await updatePayment(detailPayment.value.id, action)
+  paymentActionBusy.value = null
+
+  if (result) {
+    confirmPaymentAction.value = null
+    detailPayment.value = {
+      ...detailPayment.value,
+      status: result.paymentStatus,
+      bookingStatus: result.bookingStatus,
+    }
+    toast({ title: paymentActionCopy[action].title + ' done', variant: 'success' })
+    refreshPayments()
+  } else {
+    paymentActionError.value = error.value || 'Could not update the payment'
+  }
 }
 
 // Quick Date Range Presets
@@ -153,6 +228,8 @@ function formatCurrency(amount: number): string {
 function openPaymentDetails(p: AdminPayment) {
   detailPayment.value = p
   copiedId.value = false
+  confirmPaymentAction.value = null
+  paymentActionError.value = ''
   detailOpen.value = true
 }
 
@@ -189,7 +266,7 @@ function exportPaymentsCSV() {
     `"${p.id}"`,
     `"${formatDateTime(p.createdAt)}"`,
     `"${p.patientName.replace(/"/g, '""')}"`,
-    `"${(p.doctorName || 'Unassigned').replace(/"/g, '""')}"`,
+    `"${(p.doctorName ? doctorLabel(p.doctorName) : 'Unassigned').replace(/"/g, '""')}"`,
     `"${p.service.replace(/"/g, '""')}"`,
     p.amount,
     p.currency,
@@ -562,7 +639,7 @@ onMounted(() => {
                 <!-- Doctor -->
                 <TableCell class="text-xs">
                   <span v-if="p.doctorName" class="font-medium text-foreground">
-                    Dr. {{ p.doctorName }}
+                    {{ doctorLabel(p.doctorName) }}
                   </span>
                   <span v-else class="text-amber-600 dark:text-amber-400 font-semibold italic">
                     Unassigned
@@ -655,7 +732,7 @@ onMounted(() => {
             <div class="font-bold text-foreground truncate">{{ p.patientName }}</div>
             <div class="text-muted-foreground truncate flex items-center gap-1">
               <span>Doctor:</span>
-              <span class="font-medium text-foreground">{{ p.doctorName ? 'Dr. ' + p.doctorName : 'Unassigned' }}</span>
+              <span class="font-medium text-foreground">{{ p.doctorName ? doctorLabel(p.doctorName) : 'Unassigned' }}</span>
             </div>
             <div class="text-muted-foreground truncate">{{ p.service }}</div>
           </div>
@@ -843,7 +920,7 @@ onMounted(() => {
                 <div class="flex items-center justify-between p-3.5">
                   <span class="text-muted-foreground">Doctor</span>
                   <span class="font-semibold text-foreground">
-                    {{ detailPayment.doctorName ? 'Dr. ' + detailPayment.doctorName : 'Unassigned' }}
+                    {{ detailPayment.doctorName ? doctorLabel(detailPayment.doctorName) : 'Unassigned' }}
                   </span>
                 </div>
                 <div class="flex items-center justify-between p-3.5">
@@ -855,6 +932,103 @@ onMounted(() => {
                   <span class="font-medium text-foreground">
                     {{ detailPayment.bookingDate ? formatDate(detailPayment.bookingDate) : '—' }}
                   </span>
+                </div>
+                <div class="flex items-center justify-between p-3.5">
+                  <span class="text-muted-foreground">Booking Status</span>
+                  <span class="font-bold text-foreground">{{ detailPayment.bookingStatus }}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Manual payment actions -->
+            <div v-if="canManagePayments" data-testid="payment-actions">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-muted-foreground/80 mb-2">
+                Actions
+              </p>
+
+              <div v-if="detailPayment.status === 'PENDING'" class="space-y-2.5">
+                <div class="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    class="text-xs"
+                    :disabled="!!paymentActionBusy"
+                    data-testid="payment-mark-paid"
+                    @click="showPaymentConfirm('mark-paid')"
+                  >
+                    <CheckCircle2 class="mr-1.5 size-3.5" />
+                    Mark as paid
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    class="text-xs"
+                    :disabled="!!paymentActionBusy"
+                    data-testid="payment-void"
+                    @click="showPaymentConfirm('void')"
+                  >
+                    <Ban class="mr-1.5 size-3.5" />
+                    Void
+                  </Button>
+                </div>
+                <p class="text-[11px] text-muted-foreground">
+                  Pending transactions block the payment-gateway settings. Void one that will never complete.
+                </p>
+              </div>
+
+              <div v-else-if="detailPayment.status === 'SUCCESS'" class="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  class="text-xs"
+                  :disabled="!!paymentActionBusy"
+                  data-testid="payment-refund"
+                  @click="showPaymentConfirm('refund')"
+                >
+                  <RotateCcw class="mr-1.5 size-3.5" />
+                  Record refund
+                </Button>
+              </div>
+
+              <p v-else class="text-[11px] text-muted-foreground">
+                This transaction is closed. No further action is possible.
+              </p>
+
+              <!-- Inline confirmation -->
+              <div
+                v-if="confirmPaymentAction"
+                class="mt-3 rounded-2xl border border-border bg-muted/30 p-4 space-y-2.5"
+                data-testid="payment-action-confirm"
+              >
+                <p class="text-xs font-bold text-foreground">{{ paymentActionCopy[confirmPaymentAction].title }}</p>
+                <p class="text-[11px] leading-relaxed text-muted-foreground">
+                  {{ paymentActionCopy[confirmPaymentAction].body }}
+                </p>
+                <p v-if="paymentActionError" class="text-[11px] font-medium text-destructive">
+                  {{ paymentActionError }}
+                </p>
+                <div class="flex items-center gap-2 pt-1">
+                  <Button
+                    size="sm"
+                    class="flex-1 text-xs"
+                    :disabled="!!paymentActionBusy"
+                    data-testid="payment-action-confirm-btn"
+                    @click="runPaymentAction(confirmPaymentAction)"
+                  >
+                    <span
+                      v-if="paymentActionBusy"
+                      class="mr-2 size-3.5 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent"
+                    />
+                    {{ paymentActionBusy ? 'Saving…' : paymentActionCopy[confirmPaymentAction].cta }}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    class="text-xs"
+                    :disabled="!!paymentActionBusy"
+                    @click="confirmPaymentAction = null"
+                  >
+                    Cancel
+                  </Button>
                 </div>
               </div>
             </div>
