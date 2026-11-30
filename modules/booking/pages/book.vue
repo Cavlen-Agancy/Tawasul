@@ -1021,7 +1021,7 @@ onMounted(async () => {
                 <span class="flex flex-col gap-1">
                   <span class="text-sm font-semibold text-foreground">In clinic</span>
                   <span class="text-sm leading-relaxed text-muted-foreground">
-                    Attend in person. No online payment is required.
+                    Attend your session at the academy.
                   </span>
                 </span>
               </button>
@@ -1068,7 +1068,7 @@ onMounted(async () => {
                   <span class="font-medium text-foreground" data-testid="review-price">
                     {{ reviewPriceLabel()
                       ? `${reviewPriceLabel()} for ${selectedSlot?.sessionDuration} minutes`
-                      : sessionType === 'ONLINE' ? 'Price not set' : 'No online payment' }}
+                      : 'Price not set' }}
                   </span>
                   <span class="mt-1 block">
                     <template v-if="sessionType === 'ONLINE'">
@@ -1080,7 +1080,7 @@ onMounted(async () => {
                       </template>
                     </template>
                     <template v-else>
-                      In-clinic sessions are confirmed without a payment step.
+                      In-clinic sessions are confirmed right away.
                     </template>
                   </span>
                 </dd>

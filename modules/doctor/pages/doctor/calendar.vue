@@ -461,17 +461,17 @@ function renderEventContent(arg: EventContentArg) {
     }
   }
 
-  // Week view card
+  // Week view card (compact on small screens: name + start time only)
   return {
     html: `
-      <div class="h-full w-full p-2 flex flex-col justify-between overflow-hidden leading-snug cursor-pointer ${strike}" data-appointment-type="${props.sessionType}">
+      <div class="h-full w-full p-2 max-sm:p-1 flex flex-col justify-between overflow-hidden leading-snug cursor-pointer ${strike}" data-appointment-type="${props.sessionType}">
         <div class="min-w-0">
-          <div class="font-bold text-xs text-foreground truncate">${patientName}</div>
-          <div class="text-[11px] truncate mt-0.5 text-foreground/80">${service}</div>
+          <div class="font-bold text-xs max-sm:text-[10px] text-foreground truncate">${patientName}</div>
+          <div class="text-[11px] truncate mt-0.5 text-foreground/80 max-sm:hidden">${service}</div>
         </div>
         <div class="flex items-center justify-between text-[10px] opacity-75 font-mono mt-1">
-          <span>${formatTime(props.startTime)}</span>
-          <span class="font-sans">${sessionTypeLabel(props.sessionType)}</span>
+          <span class="truncate">${formatTime(props.startTime)}</span>
+          <span class="font-sans max-sm:hidden">${sessionTypeLabel(props.sessionType)}</span>
           ${isPending ? '<span class="text-amber-600 dark:text-amber-400 font-bold">⚠️</span>' : ''}
         </div>
       </div>

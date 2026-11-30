@@ -73,7 +73,7 @@ export default defineEventHandler(async (event) => {
       patientName: b.user.name,
       doctorName: b.doctor?.user.name ?? null,
       date: formatDateUTC(b.date),
-      service: b.service,
+      service: b.sessionType === 'IN_CLINIC' ? 'In-Clinic Session' : b.service,
       status: b.status,
     })),
   }

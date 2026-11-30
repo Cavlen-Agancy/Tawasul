@@ -88,8 +88,22 @@ interface AvailRow {
   endTime: string
   sessionDuration: number
 }
-const availRows = ref<AvailRow[]>([{ dayOfWeek: 1, startTime: '09:00', endTime: '17:00', sessionDuration: 60 }])
+const defaultAvailRows = (): AvailRow[] => [{ dayOfWeek: 1, startTime: '09:00', endTime: '17:00', sessionDuration: 60 }]
+const availRows = ref<AvailRow[]>(defaultAvailRows())
 const savingAvail = ref(false)
+
+// The editor must always start from what is actually saved; a bare default row
+// plus "saving replaces everything" would silently wipe the doctor's real slots.
+function syncAvailRows() {
+  availRows.value = doctorAvailability.value.length > 0
+    ? doctorAvailability.value.map((s) => ({
+      dayOfWeek: s.dayOfWeek,
+      startTime: s.startTime,
+      endTime: s.endTime,
+      sessionDuration: s.sessionDuration,
+    }))
+    : defaultAvailRows()
+}
 
 const blockForm = ref({ date: '', startTime: '09:00', endTime: '10:00' })
 const blocking = ref(false)
@@ -124,6 +138,7 @@ function formatDateLabel(dateStr: string): string {
 
 async function loadAll() {
   await fetchDoctor(doctorId)
+  syncAvailRows()
   if (currentDoctor.value) {
     profileForm.value = {
       name: currentDoctor.value.name,
@@ -280,7 +295,10 @@ async function saveAvailability() {
   savingAvail.value = true
   try {
     const ok = await updateAvailability(doctorId, availRows.value)
-    if (ok) toast({ title: 'Availability updated successfully', variant: 'success' })
+    if (ok) {
+      syncAvailRows()
+      toast({ title: 'Availability updated successfully', variant: 'success' })
+    }
   } catch (e) {
     toast({
       title: (e as { data?: { message?: string } }).data?.message || 'Could not update availability',

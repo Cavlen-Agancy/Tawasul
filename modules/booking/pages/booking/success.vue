@@ -71,7 +71,9 @@ function formatDateLabel(date: string): string {
           </CardTitle>
           <CardDescription class="mt-2 text-sm">
             {{ booking.status === 'CONFIRMED'
-              ? 'Your payment was verified and your session is confirmed.'
+              ? (booking.sessionType === 'IN_CLINIC'
+                ? 'Your session is confirmed. We look forward to seeing you at the clinic.'
+                : 'Your payment was verified and your session is confirmed.')
               : booking.status === 'IN_REVIEW'
                 ? 'Your payment was received, but the appointment needs manual review. Our team will contact you.'
                 : 'Your booking request has been received. Confirmation will appear here after payment verification.' }}
@@ -95,7 +97,7 @@ function formatDateLabel(date: string): string {
               <dt class="text-sm text-muted-foreground">Service</dt>
               <dd class="text-sm font-medium text-foreground">{{ booking.service }}</dd>
             </div>
-            <div class="flex justify-between px-5 py-4">
+            <div v-if="booking.sessionType !== 'IN_CLINIC'" class="flex justify-between px-5 py-4">
               <dt class="text-sm text-muted-foreground">Price</dt>
               <dd class="text-sm font-medium text-foreground">
                 {{ booking.amount.toLocaleString() }} {{ booking.currency }}

@@ -35,7 +35,7 @@ export default defineEventHandler(async (event) => {
     date: formatDateUTC(booking.date),
     startTime: booking.startTime,
     endTime: booking.endTime,
-    service: booking.service,
+    service: booking.sessionType === 'IN_CLINIC' ? 'In-Clinic Session' : booking.service,
     status: booking.status,
     notes: booking.notes,
     paymentStatus: booking.payment?.status ?? null,

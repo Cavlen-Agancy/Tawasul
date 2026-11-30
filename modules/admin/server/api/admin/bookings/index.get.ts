@@ -42,7 +42,7 @@ export default defineEventHandler(async (event) => {
       date: formatDateUTC(b.date),
       startTime: b.startTime,
       endTime: b.endTime,
-      service: b.service,
+      service: b.sessionType === 'IN_CLINIC' ? 'In-Clinic Session' : b.service,
       status: b.status,
       createdAt: b.createdAt,
     })),
