@@ -324,6 +324,20 @@ export function detectDeviceLocale(): SiteLocale {
   return (navigator.language || 'ar').toLowerCase().startsWith('ar') ? 'ar' : 'en'
 }
 
+/**
+ * First-visit locale on the server: follow Accept-Language so the HTML the
+ * browser receives already matches the language it is about to switch to.
+ * Without this, SSR renders Arabic and the client flips to English after
+ * hydration, which mirrors the whole page (large layout shift).
+ */
+function detectRequestLocale(): SiteLocale {
+  if (!import.meta.server) return detectDeviceLocale()
+  const acceptLanguage = String(useRequestHeaders(['accept-language'])['accept-language'] || '')
+  const primary = acceptLanguage.split(',')[0]?.trim().toLowerCase()
+  if (!primary) return 'ar'
+  return primary.startsWith('ar') ? 'ar' : 'en'
+}
+
 export function useLocale() {
   // The cookie is readable on the server, so SSR renders the chosen
   // language directly and reloads show no language flash.
@@ -332,9 +346,10 @@ export function useLocale() {
     path: '/',
     sameSite: 'lax',
   })
-  const locale = useState<SiteLocale>('tawasul-site-locale', () =>
-    cookie.value === 'ar' || cookie.value === 'en' ? cookie.value : 'ar',
-  )
+  const locale = useState<SiteLocale>('tawasul-site-locale', () => {
+    if (cookie.value === 'ar' || cookie.value === 'en') return cookie.value
+    return detectRequestLocale()
+  })
 
   const dir = computed<'rtl' | 'ltr'>(() => (locale.value === 'ar' ? 'rtl' : 'ltr'))
 
