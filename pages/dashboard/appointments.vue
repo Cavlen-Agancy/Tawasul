@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import FullCalendar from '@fullcalendar/vue3'
 import dayGridPlugin from '@fullcalendar/daygrid'
+import arLocale from '@fullcalendar/core/locales/ar'
 import timeGridPlugin from '@fullcalendar/timegrid'
 import interactionPlugin from '@fullcalendar/interaction'
 import {
@@ -23,6 +24,16 @@ import type {
   EventContentArg,
 } from '@fullcalendar/core'
 import type { Appointment } from '~/modules/patient/composables/types'
+import { usePatientCopy } from '~/lib/patient-copy'
+import {
+  formatClock,
+  formatLongDate,
+  formatMonthYear,
+  formatShortDate,
+  formatWeekRange,
+  saturdayFirstIndex,
+  weekdayShortLabels,
+} from '~/lib/datetime'
 import type { AvailableSlot, BookingSessionType } from '~/modules/patient/composables/usePatientDashboard'
 
 definePageMeta({
@@ -42,6 +53,10 @@ const {
 } = usePatientDashboard()
 const { isHoliday } = useHolidays()
 const { toast } = useToast()
+const { c, locale } = usePatientCopy()
+// Distinguishes "still loading" from "nothing booked" so the empty state
+// never appears while the first request is in flight.
+const hasLoadedOnce = ref(false)
 
 type MainView = 'dayGridMonth' | 'timeGridWeek' | 'timeGridDay'
 
@@ -82,17 +97,13 @@ const bookingsByDate = computed(() => {
 })
 
 function miniAria(cell: MiniCell): string {
-  const label = new Date(`${cell.dateStr}T00:00:00`).toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  })
+  const label = formatLongDate(cell.dateStr, locale.value)
   const parts = [label]
   const n = bookingsByDate.value.get(cell.dateStr) ?? 0
-  if (n > 0) parts.push(n === 1 ? '1 booking' : `${n} bookings`)
-  if (cell.isAvailable) parts.push('open times available')
-  if (cell.isSelected) parts.push('selected')
-  return parts.join(', ')
+  if (n > 0) parts.push(c.value.common.sessionsCount(n))
+  if (cell.isAvailable) parts.push(c.value.appointments.legendAvailable)
+  if (cell.isSelected) parts.push(c.value.booking.stateSelected)
+  return parts.join('، ')
 }
 
 function focusPanelButton(testid: string) {
@@ -179,35 +190,35 @@ function canModify(appt: Appointment): boolean {
 }
 
 function formatTime(time: string): string {
-  const [hh, mm] = time.split(':').map((v) => parseInt(v, 10))
-  const period = (hh || 0) >= 12 ? 'PM' : 'AM'
-  const hour = (hh || 0) % 12 === 0 ? 12 : (hh || 0) % 12
-  return `${hour}:${String(mm).padStart(2, '0')} ${period}`
+  return formatClock(time, locale.value)
 }
 
 function formatDateLabel(dateStr: string): string {
-  return new Date(`${dateStr}T00:00:00`).toLocaleDateString('en-GB', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  })
+  return formatLongDate(dateStr, locale.value)
 }
 
 function formatShort(appt: Appointment): string {
-  const label = new Date(`${appt.date}T00:00:00`).toLocaleDateString('en-GB', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-  })
-  return `${label} · ${formatTime(appt.startTime)}`
+  return `${formatShortDate(appt.date, locale.value)} · ${formatTime(appt.startTime)}`
 }
 
 function statusLabel(status: string): string {
-  if (status === 'CONFIRMED') return 'Confirmed'
-  if (status === 'PENDING') return 'Pending'
-  if (status === 'IN_REVIEW') return 'Under review'
-  return 'Cancelled'
+  return c.value.common.status[status] ?? status
+}
+
+/** The doctor is null on bookings still waiting for admin assignment. */
+function doctorNameOf(appt: Appointment): string {
+  return appt.doctorId && appt.doctorName && appt.doctorName !== 'Unknown Doctor'
+    ? appt.doctorName
+    : c.value.appointments.counselorToAssign
+}
+
+/** Localized version of the server's join-window reason. */
+function joinWindowText(appt: Appointment): string | undefined {
+  const reason = joinEligibility.value[appt.id]?.reason
+  if (!reason) return undefined
+  if (reason === 'Session has ended') return c.value.appointments.joinEnded
+  if (reason.startsWith('Available')) return c.value.appointments.joinOpens
+  return reason
 }
 
 function mergeAvailable(dates: string[]) {
@@ -234,17 +245,17 @@ function chipColors(appt: Appointment): { backgroundColor: string; borderColor: 
 
 const calendarEvents = computed(() =>
   allBookings.value.map((a) => {
-    const c = chipColors(a)
-    const label = sessionTypeOf(a) === 'IN_CLINIC' ? 'In-Clinic' : 'Online'
+    const chip = chipColors(a)
+    const label = c.value.common.format[sessionTypeOf(a) === 'IN_CLINIC' ? 'IN_CLINIC' : 'ONLINE']
     return {
       id: a.id,
       title: `${formatTime(a.startTime)} · ${label}`,
       start: `${a.date}T${a.startTime}:00`,
       end: `${a.date}T${a.endTime}:00`,
-      backgroundColor: c.backgroundColor,
-      borderColor: c.borderColor,
-      textColor: c.textColor,
-      classNames: [c.className],
+      backgroundColor: chip.backgroundColor,
+      borderColor: chip.borderColor,
+      textColor: chip.textColor,
+      classNames: [chip.className],
     }
   }),
 )
@@ -263,9 +274,9 @@ function renderEventContent(arg: EventContentArg) {
 
     return {
       html: `
-        <div class="fc-chip flex items-center gap-1.5 px-2 py-0.5 rounded text-xs truncate w-full cursor-pointer ${strike}">
+        <div class="fc-chip flex items-center gap-1.5 px-2 py-0.5 rounded text-xs truncate w-full cursor-pointer ${strike}" title="${title}">
           <span class="size-2 rounded-full shrink-0" style="background-color: ${dotBg}"></span>
-          <span class="font-medium truncate text-foreground">${title}</span>
+          <span class="font-medium truncate text-foreground">${formatTime(arg.event.startStr.slice(11, 16))}</span>
         </div>
       `,
     }
@@ -278,7 +289,7 @@ function renderEventContent(arg: EventContentArg) {
         <div class="min-w-0">
           <div class="font-bold text-xs text-foreground truncate">${title}</div>
           <div class="text-[11px] truncate mt-0.5 ${isPending ? 'text-amber-700 dark:text-amber-300 font-semibold' : 'text-foreground/80'}">
-            ${isClinic ? '🏥 In-Clinic' : '💻 Online'}
+            ${isClinic ? '🏥 ' + c.value.common.format.IN_CLINIC : '💻 ' + c.value.common.format.ONLINE}
           </div>
         </div>
         <div class="flex items-center justify-between text-[10px] opacity-75 font-mono mt-1">
@@ -336,7 +347,7 @@ function onDateClick(info: DateClickArg) {
   const dateStr = toISODate(info.date)
   if (isPastStr(dateStr)) return
   if (isHoliday(dateStr)) {
-    toast({ title: 'Clinic closed for a public holiday', variant: 'info' })
+    toast({ title: c.value.appointments.holiday, variant: 'info' })
     return
   }
   // The calendar is for viewing existing sessions only. A day click may anchor
@@ -395,18 +406,18 @@ function goToday() {
 const headerLabel = computed(() => {
   const d = anchorDate.value
   if (currentView.value === 'dayGridMonth') {
-    return d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+    return formatMonthYear(d, locale.value)
   }
   if (currentView.value === 'timeGridWeek') {
     const start = new Date(d)
-    const day = (start.getDay() + 6) % 7
+    // Egyptian week starts on Saturday, matching the calendar grid.
+    const day = saturdayFirstIndex(start.getDay())
     start.setDate(start.getDate() - day)
     const end = new Date(start)
     end.setDate(end.getDate() + 6)
-    const opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }
-    return `${start.toLocaleDateString('en-GB', opts)} – ${end.toLocaleDateString('en-GB', opts)} ${end.getFullYear()}`
+    return formatWeekRange(start, end, locale.value)
   }
-  return d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  return formatLongDate(d, locale.value)
 })
 
 // ── mini month grid builder (sidebar + flow share it) ────
@@ -422,7 +433,8 @@ interface MiniCell {
 }
 
 function buildMonthCells(year: number, month: number, selected: string, withBookings: boolean): MiniCell[] {
-  const firstDow = new Date(year, month, 1).getDay()
+  // Saturday-first grid, so the mini calendar matches the main calendar.
+  const firstDow = saturdayFirstIndex(new Date(year, month, 1).getDay())
   const daysInMonth = new Date(year, month + 1, 0).getDate()
   const daysInPrev = new Date(year, month, 0).getDate()
   const today = todayStr()
@@ -470,9 +482,9 @@ function buildMonthCells(year: number, month: number, selected: string, withBook
   return cells
 }
 
-const miniWeekdays = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
+const miniWeekdays = computed(() => weekdayShortLabels(locale.value))
 const miniMonthLabel = computed(
-  () => new Date(miniYear.value, miniMonth.value, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }),
+  () => formatMonthYear(new Date(miniYear.value, miniMonth.value, 1), locale.value),
 )
 const miniCells = computed(() => buildMonthCells(miniYear.value, miniMonth.value, toISODate(anchorDate.value), true))
 
@@ -506,6 +518,14 @@ const upcomingThree = computed(() => {
     .slice(0, 3)
 })
 
+const pastSessions = computed(() => {
+  const today = todayStr()
+  return allBookings.value
+    .filter((a) => a.status === 'CANCELLED' || a.date < today)
+    .sort((a, b) => sessionStart(b).getTime() - sessionStart(a).getTime())
+    .slice(0, 3)
+})
+
 // ── detail panel ─────────────────────────────────────────
 
 function openDetail(appt: Appointment) {
@@ -536,7 +556,7 @@ async function openReschedule() {
   try {
     rsSlots.value = await fetchAvailableSlots(detailAppt.value.date, detailAppt.value.doctorId)
   } catch (e) {
-    rsError.value = (e as { data?: { message?: string } }).data?.message || 'Could not load available slots'
+    rsError.value = (e as { data?: { message?: string } }).data?.message || c.value.appointments.slotsError
     rsSlots.value = []
   } finally {
     rsLoading.value = false
@@ -551,7 +571,7 @@ async function onRsDateChange() {
   try {
     rsSlots.value = await fetchAvailableSlots(rsDate.value, detailAppt.value?.doctorId)
   } catch (e) {
-    rsError.value = (e as { data?: { message?: string } }).data?.message || 'Could not load available slots'
+    rsError.value = (e as { data?: { message?: string } }).data?.message || c.value.appointments.slotsError
     rsSlots.value = []
   } finally {
     rsLoading.value = false
@@ -567,11 +587,11 @@ async function submitReschedule() {
     const updated = await rescheduleBooking(detailAppt.value.id, rsDate.value, rsTime.value)
     detailAppt.value = { ...updated, sessionType: updated.sessionType ?? prevType }
     rsOpen.value = false
-    toast({ title: 'Appointment updated', variant: 'success' })
+    toast({ title: c.value.appointments.rescheduleDone, variant: 'success' })
     await fetchAllBookings()
     calendarKey.value += 1
   } catch (e) {
-    rsError.value = (e as { data?: { message?: string } }).data?.message || 'Could not update appointment'
+    rsError.value = (e as { data?: { message?: string } }).data?.message || c.value.appointments.rescheduleError
   } finally {
     rsLoading.value = false
   }
@@ -584,12 +604,12 @@ async function confirmCancel() {
     await cancelAppointment(detailAppt.value.id)
     detailAppt.value = { ...detailAppt.value, status: 'CANCELLED' }
     cancelConfirm.value = false
-    toast({ title: 'Appointment cancelled', variant: 'success' })
+    toast({ title: c.value.appointments.cancelDone, variant: 'success' })
     await fetchAllBookings()
     calendarKey.value += 1
   } catch (e) {
     toast({
-      title: (e as { data?: { message?: string } }).data?.message || 'Could not cancel appointment',
+      title: (e as { data?: { message?: string } }).data?.message || c.value.appointments.cancelError,
       variant: 'destructive',
     })
   } finally {
@@ -616,6 +636,7 @@ function handleMoreLinkClick(info: { date: Date }) {
 
 const calendarOptions = computed(() => ({
   plugins: [dayGridPlugin, timeGridPlugin, interactionPlugin],
+  locale: locale.value === 'ar' ? arLocale : 'en-GB',
   initialView: currentView.value,
   headerToolbar: false,
   allDaySlot: false,
@@ -654,6 +675,7 @@ onMounted(async () => {
     loadMonthDates(t.getMonth() + 1, t.getFullYear()),
     refreshJoinEligibility(),
   ])
+  hasLoadedOnce.value = true
   calendarKey.value += 1
 })
 
@@ -671,9 +693,9 @@ onBeforeUnmount(() => {
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="min-w-0">
         <h1 class="text-balance text-2xl font-semibold tracking-tight text-foreground" data-testid="page-title">
-          My Appointments
+          {{ c.appointments.title }}
         </h1>
-        <p class="mt-1 text-sm text-muted-foreground">Your bookings and open times, all in one calendar.</p>
+        <p class="mt-1 text-sm text-muted-foreground">{{ c.appointments.subtitle }}</p>
       </div>
     </div>
 
@@ -685,11 +707,11 @@ onBeforeUnmount(() => {
         <Card class="overflow-hidden">
           <CardContent class="p-4">
             <div class="mb-2 flex items-center justify-between">
-              <Button variant="ghost" size="sm" aria-label="Previous month" @click="miniNav(-1)">
+              <Button variant="ghost" size="sm" :aria-label="c.appointments.previousMonth" @click="miniNav(-1)">
                 <ChevronLeft class="size-4" aria-hidden="true" />
               </Button>
               <p class="text-sm font-semibold text-foreground" data-testid="mini-month">{{ miniMonthLabel }}</p>
-              <Button variant="ghost" size="sm" aria-label="Next month" @click="miniNav(1)">
+              <Button variant="ghost" size="sm" :aria-label="c.appointments.nextMonth" @click="miniNav(1)">
                 <ChevronRight class="size-4" aria-hidden="true" />
               </Button>
             </div>
@@ -731,12 +753,15 @@ onBeforeUnmount(() => {
         <Card class="overflow-hidden">
           <CardContent class="p-4">
             <div class="flex items-center justify-between">
-              <h2 class="text-sm font-semibold text-foreground">Upcoming Sessions</h2>
+              <h2 class="text-sm font-semibold text-foreground">{{ c.appointments.upcoming }}</h2>
               <span v-if="upcomingThree.length > 0" class="text-xs text-muted-foreground tabular-nums">
-                {{ upcomingThree.length }} session{{ upcomingThree.length === 1 ? '' : 's' }}
+                {{ c.common.sessionsCount(upcomingThree.length) }}
               </span>
             </div>
-            <div v-if="upcomingThree.length > 0" class="mt-3 grid gap-2.5">
+            <div v-if="!hasLoadedOnce" class="mt-3 grid gap-2.5" data-testid="upcoming-loading">
+              <Skeleton v-for="i in 2" :key="i" class="h-20 w-full rounded-2xl" />
+            </div>
+            <div v-else-if="upcomingThree.length > 0" class="mt-3 grid gap-2.5">
               <button
                 v-for="appt in upcomingThree"
                 :key="appt.id"
@@ -750,11 +775,11 @@ onBeforeUnmount(() => {
                   <ChevronRight class="size-4 shrink-0 text-muted-foreground/60 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-primary" aria-hidden="true" />
                 </div>
                 <p class="mt-1 truncate text-xs text-muted-foreground">
-                  {{ appt.doctorId && appt.doctorName && appt.doctorName !== 'Unknown Doctor' ? appt.doctorName : 'Counselor to be assigned' }}
+                  {{ doctorNameOf(appt) }}
                 </p>
                 <div class="mt-2 flex flex-wrap items-center gap-1.5">
                   <Badge variant="secondary" class="bg-primary/10 text-primary font-medium">
-                    {{ sessionTypeOf(appt) === 'IN_CLINIC' ? 'In-Clinic' : 'Online' }}
+                    {{ c.common.format[sessionTypeOf(appt)] }}
                   </Badge>
                   <Badge
                     :class="appt.status === 'CONFIRMED'
@@ -771,19 +796,41 @@ onBeforeUnmount(() => {
               <div class="flex size-9 items-center justify-center rounded-full bg-primary/10 text-primary">
                 <CalendarIcon class="size-4 text-primary" aria-hidden="true" />
               </div>
-              <p class="mt-2 text-xs font-medium text-foreground">No upcoming sessions</p>
-              <p class="mt-0.5 text-xs text-muted-foreground">Whenever you need guidance, we're here.</p>
+              <p class="mt-2 text-xs font-medium text-foreground">{{ c.appointments.upcomingEmpty }}</p>
+              <p class="mt-0.5 text-xs text-muted-foreground">{{ c.appointments.upcomingEmptyHint }}</p>
               <Button variant="ghost" size="sm" class="mt-3 px-2 rounded-xl" @click="openNewBooking">
                 <Plus class="size-4" aria-hidden="true" />
-                Book a Session
+                {{ c.appointments.bookSession }}
               </Button>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card v-if="hasLoadedOnce && pastSessions.length > 0" class="overflow-hidden">
+          <CardContent class="p-4">
+            <h2 class="text-sm font-semibold text-foreground">{{ c.appointments.pastSessions }}</h2>
+            <div class="mt-3 grid gap-2">
+              <button
+                v-for="appt in pastSessions"
+                :key="appt.id"
+                type="button"
+                class="rounded-2xl border border-border/70 bg-card p-3 text-start transition-colors hover:bg-secondary/40"
+                :data-testid="`past-${appt.id}`"
+                @click="openDetail(appt)"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <p class="truncate text-xs font-semibold tabular-nums text-foreground">{{ formatShort(appt) }}</p>
+                  <Badge variant="secondary" class="shrink-0 text-[10px]">{{ statusLabel(appt.status) }}</Badge>
+                </div>
+                <p class="mt-0.5 truncate text-[11px] text-muted-foreground">{{ doctorNameOf(appt) }}</p>
+              </button>
             </div>
           </CardContent>
         </Card>
 
         <Button class="w-full shadow-magenta h-12 text-sm font-semibold" data-testid="book-session" @click="openNewBooking">
           <Plus class="size-4" aria-hidden="true" />
-          Book a Session
+          {{ c.appointments.bookSession }}
         </Button>
       </aside>
 
@@ -797,7 +844,7 @@ onBeforeUnmount(() => {
                 <button
                   type="button"
                   class="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:scale-95"
-                  aria-label="Previous"
+                  :aria-label="c.appointments.prev"
                   data-testid="cal-prev"
                   @click="onNav(-1)"
                 >
@@ -809,12 +856,12 @@ onBeforeUnmount(() => {
                   data-testid="calendar-today"
                   @click="goToday"
                 >
-                  Today
+                  {{ c.appointments.today }}
                 </button>
                 <button
                   type="button"
                   class="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:scale-95"
-                  aria-label="Next"
+                  :aria-label="c.appointments.next"
                   data-testid="cal-next"
                   @click="onNav(1)"
                 >
@@ -841,7 +888,7 @@ onBeforeUnmount(() => {
                 :aria-pressed="currentView === 'dayGridMonth'"
                 @click="changeView('dayGridMonth')"
               >
-                Monthly
+                {{ c.appointments.viewMonth }}
               </button>
               <button
                 type="button"
@@ -853,7 +900,7 @@ onBeforeUnmount(() => {
                 :aria-pressed="currentView === 'timeGridWeek'"
                 @click="changeView('timeGridWeek')"
               >
-                Weekly
+                {{ c.appointments.viewWeek }}
               </button>
               <button
                 type="button"
@@ -865,7 +912,7 @@ onBeforeUnmount(() => {
                 :aria-pressed="currentView === 'timeGridDay'"
                 @click="changeView('timeGridDay')"
               >
-                Daily
+                {{ c.appointments.viewDay }}
               </button>
             </div>
           </div>
@@ -876,28 +923,32 @@ onBeforeUnmount(() => {
           <ClientOnly v-else>
             <FullCalendar :key="calendarKey" ref="calendarRef" :options="calendarOptions" />
             <template #fallback>
-              <div class="py-10 text-center text-sm text-muted-foreground">Loading calendar schedule…</div>
+              <div class="py-10 text-center text-sm text-muted-foreground">{{ c.appointments.loadingCalendar }}</div>
             </template>
           </ClientOnly>
 
           <!-- Calendar Status Legend matching admin styling -->
           <div class="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-border/60 pt-3 text-xs text-muted-foreground" data-testid="calendar-legend">
-            <span class="font-semibold text-foreground/80">Status:</span>
+            <span class="font-semibold text-foreground/80">{{ c.appointments.legendStatus }}</span>
             <span class="inline-flex items-center gap-1.5">
               <span class="size-2.5 rounded-full bg-[#E91E8C]" />
-              <span>Online confirmed</span>
+              <span>{{ c.appointments.legendOnline }}</span>
             </span>
             <span class="inline-flex items-center gap-1.5">
               <span class="size-2.5 rounded-sm bg-[#FCE4F3] border border-[#E91E8C]" />
-              <span>In-clinic confirmed</span>
+              <span>{{ c.appointments.legendClinic }}</span>
             </span>
             <span class="inline-flex items-center gap-1.5">
               <span class="size-2.5 rounded-full bg-[#F59E0B]" />
-              <span>Pending</span>
+              <span>{{ c.appointments.legendPending }}</span>
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="size-2.5 rounded-full bg-[#9CA3AF]" />
+              <span>{{ c.appointments.legendCancelled }}</span>
             </span>
             <span class="inline-flex items-center gap-1.5">
               <span class="inline-flex size-3.5 items-center justify-center rounded-full border border-primary/50 text-[10px] leading-none text-primary font-bold">+</span>
-              <span>Open times available</span>
+              <span>{{ c.appointments.legendAvailable }}</span>
             </span>
           </div>
 
@@ -914,12 +965,12 @@ onBeforeUnmount(() => {
             class="sheet absolute overscroll-contain overflow-y-auto bg-card shadow-strong inset-x-0 bottom-0 max-h-[92vh] rounded-t-[20px] p-5 sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-0 sm:h-full sm:max-h-none sm:w-[380px] sm:rounded-none sm:p-6"
             role="dialog"
             aria-modal="true"
-            aria-label="Session details"
+            :aria-label="c.appointments.details"
           >
             <div class="sticky top-0 z-10 -mt-1 bg-card/95 pb-3 pt-1 backdrop-blur-sm">
               <div class="flex items-start justify-between gap-2">
             <div>
-              <h2 class="text-balance text-lg font-semibold text-foreground">Session Details</h2>
+              <h2 class="text-balance text-lg font-semibold text-foreground">{{ c.appointments.details }}</h2>
               <Badge
                 class="mt-1.5"
                 :class="detailAppt.status === 'CONFIRMED'
@@ -932,7 +983,7 @@ onBeforeUnmount(() => {
                 {{ statusLabel(detailAppt.status) }}
               </Badge>
             </div>
-            <Button variant="ghost" size="sm" aria-label="Close details" data-testid="detail-close" @click="closeDetail">
+            <Button variant="ghost" size="sm" :aria-label="c.appointments.closeDetails" data-testid="detail-close" @click="closeDetail">
               <X class="size-5" aria-hidden="true" />
             </Button>
               </div>
@@ -946,22 +997,22 @@ onBeforeUnmount(() => {
             </div>
             <div class="min-w-0 flex-1">
               <p class="truncate text-sm font-semibold text-foreground">
-                {{ detailAppt.doctorId && detailAppt.doctorName && detailAppt.doctorName !== 'Unknown Doctor' ? detailAppt.doctorName : 'Counselor to be assigned' }}
+                {{ doctorNameOf(detailAppt) }}
               </p>
               <p class="truncate text-xs text-muted-foreground">
-                {{ detailAppt.service || 'Mental Health Counseling' }}
+                {{ c.common.format[sessionTypeOf(detailAppt)] }}
               </p>
             </div>
           </div>
 
-          <p class="mt-5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Session info</p>
+          <p class="mt-5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{{ c.appointments.sessionInfo }}</p>
           <div class="mt-2.5 grid gap-2 text-sm">
             <div class="flex items-center gap-3 rounded-xl border border-border/60 bg-card p-3">
               <div class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
                 <CalendarIcon class="size-4 shrink-0 text-primary" aria-hidden="true" />
               </div>
               <div class="min-w-0 flex-1">
-                <p class="text-[11px] font-medium text-muted-foreground">Date</p>
+                <p class="text-[11px] font-medium text-muted-foreground">{{ c.appointments.date }}</p>
                 <p class="truncate text-sm font-medium text-foreground">{{ formatDateLabel(detailAppt.date) }}</p>
               </div>
             </div>
@@ -971,9 +1022,9 @@ onBeforeUnmount(() => {
                 <Clock class="size-4 shrink-0 text-primary" aria-hidden="true" />
               </div>
               <div class="min-w-0 flex-1">
-                <p class="text-[11px] font-medium text-muted-foreground">Time</p>
+                <p class="text-[11px] font-medium text-muted-foreground">{{ c.appointments.time }}</p>
                 <p class="truncate text-sm font-medium tabular-nums text-foreground">
-                  {{ formatTime(detailAppt.startTime) }} – {{ formatTime(detailAppt.endTime) }} ({{ sessionMinutes(detailAppt) }} min)
+                  {{ formatTime(detailAppt.startTime) }} – {{ formatTime(detailAppt.endTime) }} ({{ c.common.minutes(sessionMinutes(detailAppt)) }})
                 </p>
               </div>
             </div>
@@ -983,9 +1034,9 @@ onBeforeUnmount(() => {
                 <component :is="sessionTypeOf(detailAppt) === 'IN_CLINIC' ? Stethoscope : Video" class="size-4 shrink-0 text-primary" aria-hidden="true" />
               </div>
               <div class="min-w-0 flex-1">
-                <p class="text-[11px] font-medium text-muted-foreground">Format</p>
+                <p class="text-[11px] font-medium text-muted-foreground">{{ c.appointments.format }}</p>
                 <p class="truncate text-sm font-medium text-foreground">
-                  {{ sessionTypeOf(detailAppt) === 'IN_CLINIC' ? 'In-Clinic' : 'Online' }}
+                  {{ c.common.format[sessionTypeOf(detailAppt)] }}
                 </p>
               </div>
             </div>
@@ -995,9 +1046,9 @@ onBeforeUnmount(() => {
                 <CreditCard class="size-4 shrink-0 text-primary" aria-hidden="true" />
               </div>
               <div class="min-w-0 flex-1">
-                <p class="text-[11px] font-medium text-muted-foreground">Payment</p>
+                <p class="text-[11px] font-medium text-muted-foreground">{{ c.appointments.payment }}</p>
                 <p class="truncate text-sm font-medium text-foreground">
-                  {{ sessionTypeOf(detailAppt) === 'IN_CLINIC' ? 'Cash at clinic' : 'Online payment' }}
+                  {{ sessionTypeOf(detailAppt) === 'IN_CLINIC' ? c.appointments.paymentCash : c.appointments.paymentOnline }}
                 </p>
               </div>
             </div>
@@ -1006,18 +1057,18 @@ onBeforeUnmount(() => {
               v-if="detailAppt.status === 'PENDING' && !detailAppt.doctorId"
               class="rounded-xl border border-amber-200 bg-amber-50/80 p-3 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200"
             >
-              <p class="font-medium">Waiting for admin confirmation</p>
-              <p class="mt-0.5 text-amber-800/80 dark:text-amber-300/80">You'll receive an email once your counselor is assigned.</p>
+              <p class="font-medium">{{ c.appointments.waitingAdmin }}</p>
+              <p class="mt-0.5 text-amber-800/80 dark:text-amber-300/80">{{ c.appointments.waitingAdminHint }}</p>
             </div>
           </div>
 
-          <p class="mt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Status</p>
+          <p class="mt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ c.appointments.status }}</p>
           <p class="mt-1.5 flex items-center gap-2 text-sm text-foreground">
             <span
               class="size-2.5 rounded-full"
               :class="detailAppt.status === 'CONFIRMED' ? 'bg-green-600' : detailAppt.status === 'PENDING' ? 'bg-yellow-500' : 'bg-slate-400'"
             ></span>
-            {{ detailAppt.status === 'CONFIRMED' ? 'Confirmed' : detailAppt.status === 'PENDING' ? 'Pending review' : 'Cancelled' }}
+            {{ statusLabel(detailAppt.status) }}
           </p>
 
           <div class="my-4 border-t border-border"></div>
@@ -1027,15 +1078,15 @@ onBeforeUnmount(() => {
               class="w-full"
               :variant="canJoin(detailAppt) ? 'default' : 'secondary'"
               :disabled="!canJoin(detailAppt)"
-              :title="joinWindowMessage(detailAppt)"
+              :title="joinWindowText(detailAppt)"
               :data-testid="`join-${detailAppt.id}`"
               @click="joinSession(detailAppt!)"
             >
               <Video class="size-4" aria-hidden="true" />
-              Join Session
+              {{ c.appointments.join }}
             </Button>
             <p v-if="!canJoin(detailAppt)" class="mt-1.5 text-center text-xs text-muted-foreground">
-              {{ joinWindowMessage(detailAppt) }}
+              {{ joinWindowText(detailAppt) }}
             </p>
           </div>
 
@@ -1045,30 +1096,30 @@ onBeforeUnmount(() => {
             <Button
               variant="outline"
               :disabled="!canModify(detailAppt)"
-              :title="!canModify(detailAppt) ? 'Available up to 24 hours before your session' : undefined"
+              :title="!canModify(detailAppt) ? c.appointments.changesClose : undefined"
               data-testid="detail-reschedule"
               @click="rsOpen ? (rsOpen = false) : openReschedule()"
             >
-              Edit
+              {{ c.appointments.edit }}
             </Button>
             <Button
               variant="outline"
               :disabled="!canModify(detailAppt)"
-              :title="!canModify(detailAppt) ? 'Available up to 24 hours before your session' : undefined"
+              :title="!canModify(detailAppt) ? c.appointments.changesClose : undefined"
               data-testid="detail-cancel"
               @click="cancelConfirm = true"
             >
-              Cancel
+              {{ c.appointments.cancel }}
             </Button>
           </div>
           <p v-if="detailAppt.status !== 'CANCELLED' && !canModify(detailAppt)" class="mt-1.5 text-center text-xs text-muted-foreground">
-            Changes close 24 hours before your session
+            {{ c.appointments.changesClose }}
           </p>
 
           <!-- Inline reschedule picker -->
           <div v-if="rsOpen && canModify(detailAppt)" class="mt-4 rounded-2xl border border-border p-4" data-testid="reschedule-box">
-            <p class="text-sm font-medium text-foreground">Pick a new date and time</p>
-            <label class="mt-3 block text-xs text-muted-foreground" for="rs-date">Date</label>
+            <p class="text-sm font-medium text-foreground">{{ c.appointments.rescheduleTitle }}</p>
+            <label class="mt-3 block text-xs text-muted-foreground" for="rs-date">{{ c.appointments.rescheduleDate }}</label>
             <input
               id="rs-date"
               v-model="rsDate"
@@ -1097,7 +1148,7 @@ onBeforeUnmount(() => {
                 {{ formatTime(slot.startTime) }}
               </Button>
             </div>
-            <p v-else class="mt-3 text-sm text-muted-foreground">No open times on this day. Try another date.</p>
+            <p v-else class="mt-3 text-sm text-muted-foreground">{{ c.appointments.noSlots }}</p>
             <p v-if="rsError" class="mt-2 text-sm text-destructive" aria-live="polite" data-testid="reschedule-error">{{ rsError }}</p>
             <Button
               class="mt-3 w-full"
@@ -1105,19 +1156,24 @@ onBeforeUnmount(() => {
               data-testid="reschedule-confirm"
               @click="submitReschedule"
             >
-              {{ rsLoading ? 'Saving…' : 'Confirm new time' }}
+              {{ rsLoading ? c.appointments.saving : c.appointments.confirmNewTime }}
             </Button>
           </div>
 
           <!-- Inline cancel confirmation -->
           <div v-if="cancelConfirm && canModify(detailAppt)" class="mt-4 rounded-2xl border border-destructive/40 p-4" data-testid="cancel-box">
-            <p class="text-sm font-medium text-foreground">Are you sure? This cannot be undone if within 24 hours.</p>
+            <p class="text-sm font-medium text-foreground">{{ c.appointments.cancelQuestion }}</p>
+            <p class="mt-1 text-xs leading-relaxed text-muted-foreground">{{ c.appointments.cancelPolicy }}</p>
+            <p class="mt-2 text-xs font-medium text-foreground">{{ c.appointments.cancelSummary }}</p>
+            <p class="text-xs text-muted-foreground">
+              {{ formatDateLabel(detailAppt.date) }} · {{ formatTime(detailAppt.startTime) }} · {{ doctorNameOf(detailAppt) }}
+            </p>
             <div class="mt-3 grid grid-cols-2 gap-2">
               <Button variant="outline" data-testid="cancel-keep" @click="cancelConfirm = false">
-                Keep
+                {{ c.appointments.keep }}
               </Button>
               <Button variant="destructive" :disabled="cancelling" :data-testid="`cancel-confirm-${detailAppt.id}`" @click="confirmCancel">
-                {{ cancelling ? 'Cancelling…' : 'Confirm' }}
+                {{ cancelling ? c.appointments.cancelling : c.common.confirm }}
               </Button>
             </div>
           </div>

@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { z } from 'zod'
 import { getApiMessage } from '~/lib/api'
+import { usePatientCopy } from '~/lib/patient-copy'
 
 definePageMeta({ layout: 'default', middleware: 'guest' })
 
 const { login, loading } = useAuth()
 const route = useRoute()
 const { t } = useLocale()
+const { c } = usePatientCopy()
 
 // Schema messages follow the current site language, so build it per validation.
 function buildLoginSchema() {
@@ -32,6 +34,14 @@ function issueFor(field: string): string | undefined {
   return undefined
 }
 
+/** Server auth errors arrive in English; show them in the site language. */
+function localizeLoginError(e: unknown): string {
+  const raw = getApiMessage(e, c.value.auth.loginFailed)
+  if (raw === 'Invalid credentials') return c.value.auth.loginInvalid
+  if (raw === 'Your account has been deactivated') return c.value.auth.loginDeactivated
+  return raw
+}
+
 async function onSubmit() {
   formTouched.value = true
   error.value = ''
@@ -42,7 +52,7 @@ async function onSubmit() {
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : undefined
     await login(email.value, password.value, redirect)
   } catch (e) {
-    error.value = getApiMessage(e)
+    error.value = localizeLoginError(e)
   }
 }
 </script>

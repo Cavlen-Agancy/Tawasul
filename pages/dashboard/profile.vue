@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   User,
 } from 'lucide-vue-next'
+import { usePatientCopy } from '~/lib/patient-copy'
 
 definePageMeta({
   layout: 'patient-layout',
@@ -25,6 +26,7 @@ definePageMeta({
 const { profile, isLoading, error, fetchProfile, updateProfile, uploadPhoto } = usePatientDashboard()
 const { user: authUser } = useAuth()
 const { toast } = useToast()
+const { c } = usePatientCopy()
 
 const name = ref('')
 const phone = ref('')
@@ -66,7 +68,7 @@ function discardChanges() {
   name.value = initialName.value
   phone.value = initialPhone.value
   nameError.value = ''
-  toast({ title: 'Changes discarded', variant: 'info' })
+  toast({ title: c.value.profile.changesDiscarded, variant: 'info' })
 }
 
 function onPickFile() {
@@ -80,14 +82,14 @@ async function onFileSelected(event: Event) {
 
   const MAX_FILE_SIZE = 5 * 1024 * 1024 // 5MB
   if (file.size > MAX_FILE_SIZE) {
-    toast({ title: 'Photo must be smaller than 5MB', variant: 'destructive' })
+    toast({ title: c.value.profile.photoTooBig, variant: 'destructive' })
     input.value = ''
     return
   }
 
   const allowedTypes = ['image/jpeg', 'image/png', 'image/webp']
   if (!allowedTypes.includes(file.type)) {
-    toast({ title: 'Please select a JPG, PNG, or WebP image', variant: 'destructive' })
+    toast({ title: c.value.profile.photoType, variant: 'destructive' })
     input.value = ''
     return
   }
@@ -101,10 +103,10 @@ async function onFileSelected(event: Event) {
         authUser.value.photo = photoUrl
       }
     }
-    toast({ title: 'Photo updated', variant: 'success' })
+    toast({ title: c.value.profile.photoUpdated, variant: 'success' })
   } catch (e) {
     toast({
-      title: (e as { data?: { message?: string } }).data?.message || 'Upload failed',
+      title: (e as { data?: { message?: string } }).data?.message || c.value.profile.uploadFailed,
       variant: 'destructive',
     })
   } finally {
@@ -117,7 +119,7 @@ async function save() {
   nameError.value = ''
   const trimmedName = name.value.trim()
   if (!trimmedName || trimmedName.length < 2) {
-    nameError.value = 'Name must be at least 2 characters'
+    nameError.value = c.value.profile.nameError
     return
   }
   saving.value = true
@@ -134,10 +136,10 @@ async function save() {
         if (updated.phone) authUser.value.phone = updated.phone
       }
     }
-    toast({ title: 'Profile updated', variant: 'success' })
+    toast({ title: c.value.profile.profileUpdated, variant: 'success' })
   } catch (e) {
     toast({
-      title: (e as { data?: { message?: string } }).data?.message || 'Could not save profile',
+      title: (e as { data?: { message?: string } }).data?.message || c.value.profile.profileSaveFailed,
       variant: 'destructive',
     })
   } finally {
@@ -152,10 +154,10 @@ async function save() {
     <div class="mb-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div>
         <h1 class="text-2xl font-bold tracking-tight text-foreground sm:text-3xl" data-testid="page-title">
-          Profile
+          {{ c.profile.title }}
         </h1>
         <p class="mt-1 text-sm text-muted-foreground">
-          Manage your personal details, contact preferences, and account security.
+          {{ c.profile.subtitle }}
         </p>
       </div>
 
@@ -166,14 +168,14 @@ async function save() {
           class="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800"
         >
           <span class="size-1.5 animate-pulse rounded-full bg-amber-500" />
-          Unsaved changes
+          {{ c.profile.unsaved }}
         </span>
         <span
           v-else-if="profile"
           class="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800"
         >
           <CheckCircle2 class="size-3.5 text-emerald-600" />
-          Account Active
+          {{ c.profile.active }}
         </span>
       </div>
     </div>
@@ -188,7 +190,7 @@ async function save() {
         <span>{{ error }}</span>
       </div>
       <Button variant="outline" size="sm" class="h-8 rounded-lg" @click="fetchProfile">
-        Retry
+        {{ c.common.retry }}
       </Button>
     </div>
 
@@ -224,7 +226,7 @@ async function save() {
             <!-- Avatar with interactive overlay: fixed circular size, centered -->
             <div class="relative mx-auto size-32 shrink-0">
               <Avatar class="size-32 shrink-0 rounded-full object-cover ring-4 ring-background shadow-md transition-transform dark:ring-card">
-                <AvatarImage :src="photo" alt="Profile photo" class="size-32 rounded-full object-cover" />
+                <AvatarImage :src="photo" :alt="c.profile.profilePhoto" class="size-32 rounded-full object-cover" />
                 <AvatarFallback class="size-32 rounded-full bg-primary/10 text-2xl font-bold text-primary">
                   {{ (name || profile?.name || 'P').slice(0, 1).toUpperCase() }}
                 </AvatarFallback>
@@ -236,14 +238,14 @@ async function save() {
                 class="absolute inset-0 flex flex-col items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-xs"
               >
                 <Loader2 class="size-6 animate-spin" />
-                <span class="mt-1 text-[10px] font-medium">Uploading…</span>
+                <span class="mt-1 text-[10px] font-medium">{{ c.profile.uploading }}</span>
               </div>
 
               <!-- Camera quick action button -->
               <button
                 type="button"
-                class="absolute bottom-0 right-0 flex size-8 items-center justify-center rounded-full bg-primary text-white shadow-md transition-transform hover:scale-105 active:scale-95 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
-                title="Upload new photo"
+                class="absolute bottom-0 end-0 flex size-8 items-center justify-center rounded-full bg-primary text-white shadow-md transition-transform hover:scale-105 active:scale-95 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
+                :title="c.profile.uploadTitle"
                 :disabled="uploading"
                 @click="onPickFile"
               >
@@ -263,7 +265,7 @@ async function save() {
 
             <!-- Name and Member details -->
             <h2 class="mt-3.5 max-w-full truncate text-lg font-bold text-foreground">
-              {{ name || profile?.name || 'Patient' }}
+              {{ name || profile?.name || c.profile.patient }}
             </h2>
             <p class="max-w-full truncate text-xs text-muted-foreground">
               {{ profile?.email }}
@@ -271,11 +273,11 @@ async function save() {
 
             <div class="mt-3 flex flex-wrap items-center justify-center gap-1.5">
               <Badge variant="default" class="text-[11px] font-medium">
-                Patient Member
+                {{ c.profile.patientMember }}
               </Badge>
               <Badge variant="success" class="text-[11px] font-medium">
                 <CheckCircle2 class="size-3 text-emerald-600" />
-                Verified
+                {{ c.profile.verified }}
               </Badge>
             </div>
 
@@ -289,10 +291,10 @@ async function save() {
               @click="onPickFile"
             >
               <Camera class="size-3.5" />
-              {{ uploading ? 'Uploading…' : 'Upload Photo' }}
+              {{ uploading ? c.profile.uploading : c.profile.uploadPhoto }}
             </Button>
             <p class="mt-2 text-[11px] text-muted-foreground">
-              JPG, PNG or WebP up to 5MB
+              {{ c.profile.photoHint }}
             </p>
           </div>
         </Card>
@@ -305,10 +307,10 @@ async function save() {
             </div>
             <div>
               <p class="text-xs font-semibold text-foreground">
-                Confidential & Secure Care
+                {{ c.profile.confidentialTitle }}
               </p>
               <p class="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
-                Your medical history, appointment bookings, and personal records are encrypted and protected by health data confidentiality standards.
+                {{ c.profile.confidentialBody }}
               </p>
             </div>
           </div>
@@ -317,7 +319,7 @@ async function save() {
         <!-- Quick Navigation Links -->
         <Card class="p-4 shadow-xs">
           <p class="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Quick Navigation
+            {{ c.profile.quickNav }}
           </p>
           <div class="divide-y divide-border/60">
             <NuxtLink
@@ -326,9 +328,9 @@ async function save() {
             >
               <span class="flex items-center gap-2.5">
                 <Calendar class="size-4 text-muted-foreground" />
-                My Appointments
+                {{ c.profile.myAppointments }}
               </span>
-              <ChevronRight class="size-3.5 text-muted-foreground" />
+              <ChevronRight class="size-3.5 text-muted-foreground rtl:rotate-180" />
             </NuxtLink>
             <NuxtLink
               to="/dashboard/payments"
@@ -336,9 +338,9 @@ async function save() {
             >
               <span class="flex items-center gap-2.5">
                 <CreditCard class="size-4 text-muted-foreground" />
-                My Payments & Receipts
+                {{ c.profile.myPayments }}
               </span>
-              <ChevronRight class="size-3.5 text-muted-foreground" />
+              <ChevronRight class="size-3.5 text-muted-foreground rtl:rotate-180" />
             </NuxtLink>
           </div>
         </Card>
@@ -350,10 +352,10 @@ async function save() {
         <Card class="border-border/80 shadow-xs">
           <CardHeader class="border-b border-border/60 pb-5">
             <CardTitle class="text-lg font-semibold text-foreground">
-              Personal Details
+              {{ c.profile.personalDetails }}
             </CardTitle>
             <CardDescription class="text-xs text-muted-foreground">
-              Update your primary profile details below. Your full name will be visible to your doctors during video sessions.
+              {{ c.profile.personalDetailsHint }}
             </CardDescription>
           </CardHeader>
 
@@ -361,18 +363,18 @@ async function save() {
             <!-- Full Name -->
             <div>
               <label for="name" class="flex items-center justify-between text-sm font-medium text-foreground">
-                <span>Full Name <span class="text-destructive">*</span></span>
-                <span class="text-xs text-muted-foreground">Required</span>
+                <span>{{ c.profile.fullName }} <span class="text-destructive">*</span></span>
+                <span class="text-xs text-muted-foreground">{{ c.common.required }}</span>
               </label>
               <div class="relative mt-1.5">
-                <User class="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <User class="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   id="name"
                   v-model="name"
-                  class="h-11 rounded-xl pl-10"
+                  class="h-11 rounded-xl ps-10"
                   data-testid="profile-name"
                   :error="!!nameError"
-                  placeholder="Enter your full name"
+                  :placeholder="c.profile.namePlaceholder"
                   @input="clearNameError"
                 />
               </div>
@@ -381,39 +383,39 @@ async function save() {
                 {{ nameError }}
               </p>
               <p v-else class="mt-1.5 text-xs text-muted-foreground">
-                Please use the name you would like your counselors and doctors to address you by.
+                {{ c.profile.fullNameHint }}
               </p>
             </div>
 
             <!-- Phone Number -->
             <div>
               <label for="phone" class="flex items-center justify-between text-sm font-medium text-foreground">
-                <span>Phone Number</span>
-                <span class="text-xs text-muted-foreground">Optional</span>
+                <span>{{ c.profile.phone }}</span>
+                <span class="text-xs text-muted-foreground">{{ c.common.optional }}</span>
               </label>
               <div class="relative mt-1.5">
-                <Phone class="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Phone class="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   id="phone"
                   v-model="phone"
                   type="tel"
-                  class="h-11 rounded-xl pl-10"
+                  class="h-11 rounded-xl ps-10"
                   data-testid="profile-phone"
                   placeholder="+20 100 000 0000"
                 />
               </div>
               <p class="mt-1.5 text-xs text-muted-foreground">
-                Used for urgent appointment notifications and SMS session reminders.
+                {{ c.profile.phoneHint }}
               </p>
             </div>
 
             <!-- Email Address (Read-only) -->
             <div>
               <label class="flex items-center justify-between text-sm font-medium text-foreground">
-                <span>Email Address</span>
+                <span>{{ c.profile.email }}</span>
                 <span class="inline-flex items-center gap-1 text-xs text-muted-foreground">
                   <Lock class="size-3" />
-                  Permanent ID
+                  {{ c.profile.permanentId }}
                 </span>
               </label>
               <div
@@ -426,11 +428,11 @@ async function save() {
                 </div>
                 <Badge variant="outline" class="shrink-0 gap-1 bg-background text-[11px] font-normal">
                   <CheckCircle2 class="size-3 text-emerald-600" />
-                  Verified
+                  {{ c.profile.verified }}
                 </Badge>
               </div>
               <p class="mt-1.5 text-xs text-muted-foreground">
-                Your email is tied to your login credentials and cannot be edited directly.
+                {{ c.profile.emailHint }}
               </p>
             </div>
           </CardContent>
@@ -440,11 +442,11 @@ async function save() {
             <div>
               <span v-if="isDirty" class="flex items-center gap-1.5 text-xs font-medium text-amber-700">
                 <span class="size-2 animate-pulse rounded-full bg-amber-500" />
-                You have unsaved changes
+                {{ c.profile.unsavedHint }}
               </span>
               <span v-else class="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Check class="size-3.5 text-emerald-600" />
-                All changes saved
+                {{ c.profile.allSaved }}
               </span>
             </div>
 
@@ -459,7 +461,7 @@ async function save() {
                 @click="discardChanges"
               >
                 <RotateCcw class="size-3.5" />
-                Discard
+                {{ c.profile.discard }}
               </Button>
 
               <Button
@@ -471,7 +473,7 @@ async function save() {
               >
                 <Loader2 v-if="saving" class="size-3.5 animate-spin" />
                 <Check v-else class="size-3.5" />
-                {{ saving ? 'Saving…' : 'Save Changes' }}
+                {{ saving ? c.profile.saving : c.profile.save }}
               </Button>
             </div>
           </CardFooter>
@@ -481,10 +483,10 @@ async function save() {
         <Card class="border-border/80 shadow-xs">
           <CardHeader class="border-b border-border/60 pb-5">
             <CardTitle class="text-lg font-semibold text-foreground">
-              Account Security
+              {{ c.profile.accountSecurity }}
             </CardTitle>
             <CardDescription class="text-xs text-muted-foreground">
-              Manage your password and review your account authentication security.
+              {{ c.profile.accountSecurityHint }}
             </CardDescription>
           </CardHeader>
 
@@ -497,10 +499,10 @@ async function save() {
                 </div>
                 <div>
                   <p class="text-sm font-semibold text-foreground">
-                    Password Protection
+                    {{ c.profile.passwordProtection }}
                   </p>
                   <p class="text-xs text-muted-foreground">
-                    •••••••••••• (Encrypted and hashed)
+                    {{ c.profile.passwordHint }}
                   </p>
                 </div>
               </div>
@@ -510,7 +512,7 @@ async function save() {
                 class="inline-flex items-center gap-1.5 rounded-lg border border-border/80 px-3 py-1.5 text-xs font-semibold text-foreground transition-colors hover:bg-secondary hover:text-primary"
               >
                 <Lock class="size-3 text-muted-foreground" />
-                Reset Password
+                {{ c.profile.resetPassword }}
               </NuxtLink>
             </div>
 
@@ -522,16 +524,16 @@ async function save() {
                 </div>
                 <div>
                   <p class="text-sm font-semibold text-foreground">
-                    Two-Factor & Session Security
+                    {{ c.profile.sessionSecurity }}
                   </p>
                   <p class="text-xs text-muted-foreground">
-                    Secure HTTP-only session tokens with email verification active
+                    {{ c.profile.sessionSecurityHint }}
                   </p>
                 </div>
               </div>
 
               <Badge variant="success" class="self-start text-xs font-medium sm:self-auto">
-                Protected
+                {{ c.profile.protected }}
               </Badge>
             </div>
           </CardContent>

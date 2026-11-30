@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import FullCalendar from '@fullcalendar/vue3'
 import dayGridPlugin from '@fullcalendar/daygrid'
+import arLocale from '@fullcalendar/core/locales/ar'
 import interactionPlugin from '@fullcalendar/interaction'
 import {
   AlertCircle,
@@ -22,6 +23,8 @@ import {
 import type { DateClickArg, DatesSetArg, DayCellContentArg } from '@fullcalendar/core'
 import type { Slot, PublicDoctor } from '../composables/types'
 import { configuredPriceLabel } from '~/lib/doctor-pricing'
+import { usePatientCopy } from '~/lib/patient-copy'
+import { formatClock, formatClockRange, formatLongDate, formatMonthYear } from '~/lib/datetime'
 
 definePageMeta({ layout: 'patient-layout', middleware: 'auth' })
 
@@ -60,34 +63,23 @@ const {
   initializeFromQuery,
   createAndPay,
 } = useBooking()
+const { c, locale } = usePatientCopy()
+
+// True only after the first doctor request settles, so the empty state never
+// shows while the list is still loading.
+const doctorsLoadedOnce = ref(false)
+// The patient must accept the cancellation policy before confirming.
+const consent = ref(false)
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
-const steps = [
-  { number: 1, label: 'Doctor' },
-  { number: 2, label: 'Date' },
-  { number: 3, label: 'Time' },
-  { number: 4, label: 'Type' },
-  { number: 5, label: 'Review' },
-] as const
+const steps = computed(() =>
+  c.value.booking.steps.map((label, index) => ({ number: index + 1, label })),
+)
 
-const stepMeta = computed(() => steps.find((item) => item.number === step.value) ?? steps[0])
-const stepTitle = computed(() => [
-  '',
-  'Choose your doctor',
-  'Choose an available day',
-  'Choose an available time',
-  'Choose your appointment type',
-  'Review your booking',
-][step.value] ?? '')
-const stepInstructions = computed(() => [
-  '',
-  'Find a specialist by name and select the doctor you would like to book with.',
-  'Only days with available appointments for your selected doctor are shown.',
-  'Pick a time that works for you. Times reflect availability for this doctor and day.',
-  'Decide how you would like to attend your session.',
-  'Check the details below before confirming your booking.',
-][step.value] ?? '')
+const stepMeta = computed(() => steps.value.find((item) => item.number === step.value) ?? steps.value[0])
+const stepTitle = computed(() => c.value.booking.titles[step.value] ?? '')
+const stepInstructions = computed(() => c.value.booking.instructions[step.value] ?? '')
 
 const currentMonth = ref(new Date().getMonth() + 1)
 const currentYear = ref(new Date().getFullYear())
@@ -144,14 +136,15 @@ function calendarDayState(date: string): CalendarDayState {
 }
 
 function dayAriaLabel(date: string, state: CalendarDayState): string {
+  const b = c.value.booking
   const stateLabel = state === 'selected'
-    ? 'selected'
+    ? b.stateSelected
     : state === 'available'
-      ? 'available to book'
+      ? b.stateAvailable
       : state === 'past'
-        ? 'past, unavailable'
-        : 'unavailable'
-  return `${formatDateLabel(date)}, ${stateLabel}`
+        ? b.statePast
+        : b.stateUnavailable
+  return `${formatDateLabel(date)}، ${stateLabel}`
 }
 
 const calendarKey = ref(0)
@@ -236,11 +229,11 @@ function doctorSpecializations(doctor: PublicDoctor): string[] {
 function doctorPriceLabel(doctor: PublicDoctor | null): string {
   // Flat per-session price.
   const label = doctor ? configuredPriceLabel(doctor.effectivePriceCents, doctor.currency) : null
-  return label ?? 'Price not set'
+  return label ?? c.value.booking.priceNotSet
 }
 
 function doctorDurationLabel(doctor: PublicDoctor | null): string {
-  return doctor?.sessionDuration ? `${doctor.sessionDuration} min session` : 'Session duration at booking'
+  return doctor?.sessionDuration ? c.value.booking.duration(doctor.sessionDuration) : c.value.booking.durationNotSet
 }
 
 function reviewPriceLabel(): string | null {
@@ -309,21 +302,21 @@ function dayCellClass(info: DayCellContentArg): string[] {
 }
 
 function formatDateLabel(date: string): string {
-  const d = new Date(`${date}T00:00:00`)
-  return d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  return formatLongDate(date, locale.value)
 }
 
 function formatTimeLabel(slot: Slot): string {
-  return `${slot.startTime} – ${slot.endTime}`
+  return formatClockRange(slot.startTime, slot.endTime, locale.value)
 }
 
 const calendarOptions = computed(() => ({
   plugins: [dayGridPlugin, interactionPlugin],
+  locale: locale.value === 'ar' ? arLocale : 'en-GB',
   initialView: 'dayGridMonth',
   initialDate: new Date(currentYear.value, currentMonth.value - 1, 1),
   headerToolbar: false,
   height: 'auto',
-  firstDay: 0,
+  firstDay: 6,
   dayCellClassNames: dayCellClass,
   dayCellDidMount,
   dateClick: onDateClick,
@@ -352,6 +345,7 @@ async function onBack() {
 
 onMounted(async () => {
   await fetchDoctors()
+  doctorsLoadedOnce.value = true
   await initializeFromQuery(route.query)
   if (selectedDoctor.value) {
     if (selectedDate.value && DATE_RE.test(selectedDate.value)) {
@@ -367,15 +361,15 @@ onMounted(async () => {
   <div class="mx-auto flex w-full flex-col gap-6 px-4 py-10 lg:py-14">
     <div class="mx-auto w-full max-w-[900px]">
       <h1 class="text-center text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-        Book a Session
+        {{ c.booking.title }}
       </h1>
       <p class="mt-2 text-center text-sm text-muted-foreground">
-        Choose a doctor, date, time, and appointment type in a few simple steps.
+        {{ c.booking.subtitle }}
       </p>
 
       <nav
         class="mt-6 rounded-2xl border border-border bg-card px-3 py-3 shadow-soft sm:px-5"
-        aria-label="Booking progress"
+        :aria-label="c.booking.progressAria"
         data-testid="booking-progress"
       >
         <ol class="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
@@ -406,7 +400,7 @@ onMounted(async () => {
           </li>
         </ol>
         <p class="sr-only" role="status" aria-live="polite">
-          Step {{ step }} of {{ steps.length }}: {{ stepMeta.label }}
+          {{ c.booking.stepAria(step, steps.length, stepMeta.label) }}
         </p>
       </nav>
     </div>
@@ -421,7 +415,7 @@ onMounted(async () => {
         <CardContent class="p-4 sm:p-6">
           <div class="mb-5">
             <p class="text-xs font-semibold uppercase tracking-wide text-primary">
-              Step {{ step }} of {{ steps.length }}
+              {{ c.booking.stepOf(step, steps.length) }}
             </p>
             <h2
               id="booking-step-title"
@@ -441,7 +435,7 @@ onMounted(async () => {
             <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
               <div class="min-w-0">
                 <h3 class="text-lg font-semibold tracking-tight text-foreground">
-                  Find a doctor
+                  {{ c.booking.findDoctor }}
                 </h3>
               </div>
               <span
@@ -449,14 +443,14 @@ onMounted(async () => {
                 class="shrink-0 rounded-full bg-muted px-3 py-1 text-sm font-medium text-muted-foreground"
                 data-testid="doctors-count"
               >
-                {{ doctorsTotal }} {{ doctorsTotal === 1 ? 'doctor' : 'doctors' }} available
+                {{ c.booking.doctorsAvailable(doctorsTotal) }}
               </span>
             </div>
 
             <div class="rounded-2xl border border-border bg-muted/30 p-4">
               <label for="doctor-search" class="mb-2 flex items-center gap-2 text-sm font-medium text-foreground">
                 <Search class="size-4 text-primary" aria-hidden="true" />
-                Find a doctor by name
+                {{ c.booking.searchLabel }}
               </label>
               <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
                 <div class="relative min-w-0 flex-1 sm:max-w-sm">
@@ -464,7 +458,7 @@ onMounted(async () => {
                     id="doctor-search"
                     v-model="searchQuery"
                     type="search"
-                    placeholder="e.g. Dr. Ahmed"
+                    :placeholder="c.booking.searchPlaceholder"
                     autocomplete="off"
                     aria-describedby="doctor-search-status"
                     data-testid="doctor-search"
@@ -475,7 +469,7 @@ onMounted(async () => {
                     v-if="hasSearchQuery"
                     type="button"
                     class="absolute right-2 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                    aria-label="Clear search"
+                    :aria-label="c.booking.clearSearch"
                     data-testid="doctor-search-clear"
                     @click="clearSearch"
                   >
@@ -492,17 +486,16 @@ onMounted(async () => {
                 >
                   <template v-if="isSearching">
                     <span class="size-3.5 shrink-0 animate-spin rounded-full border-2 border-primary border-t-transparent" aria-hidden="true" />
-                    <span>Searching…</span>
+                    <span>{{ c.booking.searching }}</span>
                   </template>
                   <template v-else-if="hasSearchQuery">
                     <Check class="size-4 shrink-0 text-success" aria-hidden="true" />
                     <span>
-                      <span class="font-semibold text-foreground">{{ doctorsTotal }} {{ doctorsTotal === 1 ? 'doctor' : 'doctors' }}</span>
-                      found for “{{ searchQuery.trim() }}”
+                      <span class="font-semibold text-foreground">{{ c.booking.foundFor(doctorsTotal, searchQuery.trim()) }}</span>
                     </span>
                   </template>
                   <template v-else>
-                    <span>Showing all available specialists</span>
+                    <span>{{ c.booking.showingAll }}</span>
                   </template>
                 </p>
               </div>
@@ -517,7 +510,7 @@ onMounted(async () => {
                 <UserSearch class="size-4" aria-hidden="true" />
               </span>
               <p class="text-sm leading-relaxed text-muted-foreground">
-                Select a doctor to continue. Changing your choice later clears the day and time you picked.
+                {{ c.booking.selectDoctorFirst }}
               </p>
             </div>
 
@@ -537,7 +530,7 @@ onMounted(async () => {
                   {{ selectedDoctor.name }}
                 </p>
                 <p class="mt-0.5 text-sm leading-snug text-muted-foreground">
-                  {{ doctorSpecializations(selectedDoctor).join(' · ') || 'Mental Health Specialist' }}
+                  {{ doctorSpecializations(selectedDoctor).join(' · ') || c.booking.specialist }}
                 </p>
               </div>
               <Button
@@ -547,7 +540,7 @@ onMounted(async () => {
                 data-testid="change-doctor"
                 @click="clearSelectedDoctor"
               >
-                Change
+                {{ c.common.change }}
               </Button>
             </div>
 
@@ -557,7 +550,7 @@ onMounted(async () => {
               data-testid="selected-doctor-bio"
             >
               <summary class="cursor-pointer list-none text-sm font-medium text-muted-foreground transition-colors hover:text-primary [&::-webkit-details-marker]:hidden">
-                About {{ selectedDoctor.name }}
+                {{ c.booking.about(selectedDoctor.name) }}
               </summary>
               <p class="mt-2 text-sm leading-relaxed text-muted-foreground">
                 {{ selectedDoctor.bio }}
@@ -565,7 +558,7 @@ onMounted(async () => {
             </details>
 
             <div
-              v-if="isLoading && !selectedDoctor"
+              v-if="(!doctorsLoadedOnce || isLoading) && !selectedDoctor"
               class="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3"
               data-testid="doctors-loading"
               aria-busy="true"
@@ -589,8 +582,8 @@ onMounted(async () => {
               role="alert"
             >
               <AlertCircle class="size-6 text-destructive" aria-hidden="true" />
-              <p class="text-sm font-semibold text-foreground">We couldn't load the list of doctors.</p>
-              <p class="text-sm text-muted-foreground">Check your connection and try again.</p>
+              <p class="text-sm font-semibold text-foreground">{{ c.booking.doctorsLoadFailed }}</p>
+              <p class="text-sm text-muted-foreground">{{ c.booking.checkConnection }}</p>
               <Button
                 variant="outline"
                 size="sm"
@@ -600,7 +593,7 @@ onMounted(async () => {
                 @click="fetchDoctors(doctorsPage)"
               >
                 <RefreshCw class="size-4" aria-hidden="true" />
-                Try again
+                {{ c.common.tryAgain }}
               </Button>
             </div>
 
@@ -612,9 +605,9 @@ onMounted(async () => {
               <div class="flex size-14 items-center justify-center rounded-full bg-primary/10 text-primary">
                 <Stethoscope class="size-7" aria-hidden="true" />
               </div>
-              <h3 class="mt-4 text-lg font-semibold text-foreground">No doctors are available right now</h3>
+              <h3 class="mt-4 text-lg font-semibold text-foreground">{{ c.booking.noDoctors }}</h3>
               <p class="mt-1 max-w-sm text-sm text-muted-foreground">
-                New specialists are added regularly. Please check back later or contact the academy for help.
+                {{ c.booking.noDoctorsHint }}
               </p>
               <Button
                 variant="outline"
@@ -625,7 +618,7 @@ onMounted(async () => {
                 @click="fetchDoctors(doctorsPage)"
               >
                 <RefreshCw class="size-4" aria-hidden="true" />
-                Refresh list
+                {{ c.booking.refreshList }}
               </Button>
             </div>
 
@@ -638,10 +631,10 @@ onMounted(async () => {
                 <UserSearch class="size-7" aria-hidden="true" />
               </div>
               <h3 class="mt-4 text-lg font-semibold text-foreground">
-                No doctors found for “{{ searchQuery.trim() }}”
+                {{ c.booking.noSearchResults(searchQuery.trim()) }}
               </h3>
               <p class="mt-1 max-w-sm text-sm leading-relaxed text-muted-foreground">
-                Check the spelling or try a shorter version of the name. You can also clear the search to see every available specialist.
+                {{ c.booking.noSearchResultsHint }}
               </p>
               <Button
                 variant="outline"
@@ -651,7 +644,7 @@ onMounted(async () => {
                 @click="clearSearch"
               >
                 <X class="size-4" aria-hidden="true" />
-                Clear search
+                {{ c.booking.clearSearch }}
               </Button>
             </div>
 
@@ -693,7 +686,7 @@ onMounted(async () => {
                     </h3>
 
                     <p class="mt-1 w-full break-words text-sm leading-snug text-muted-foreground">
-                      {{ doctorSpecializations(doctor)[0] || 'Mental Health Specialist' }}
+                      {{ doctorSpecializations(doctor)[0] || c.booking.specialist }}
                     </p>
 
                     <p class="mt-2 text-xs font-medium text-foreground" :data-testid="`doctor-price-${doctor.id}`">
@@ -731,12 +724,12 @@ onMounted(async () => {
                     class="w-full"
                     :variant="isDoctorSelected(doctor) ? 'outline' : 'default'"
                     :aria-pressed="isDoctorSelected(doctor)"
-                    :aria-label="isDoctorSelected(doctor) ? `${doctor.name} selected` : `Select ${doctor.name}`"
+                    :aria-label="isDoctorSelected(doctor) ? c.booking.doctorSelectedAria(doctor.name) : c.booking.selectDoctorAria(doctor.name)"
                     :data-testid="`select-doctor-${doctor.id}`"
                     @click.stop="chooseDoctorAndLoad(doctor)"
                   >
                     <Check v-if="isDoctorSelected(doctor)" class="size-4" aria-hidden="true" />
-                    {{ isDoctorSelected(doctor) ? 'Selected' : 'Select Doctor' }}
+                    {{ isDoctorSelected(doctor) ? c.booking.selected : c.booking.selectDoctor }}
                   </Button>
                 </div>
               </div>
@@ -746,18 +739,18 @@ onMounted(async () => {
               v-if="doctorsTotalPages > 1"
               class="mt-6 flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-border bg-card px-4 py-3"
               data-testid="doctor-pagination"
-              aria-label="Doctor list pagination"
+              :aria-label="c.booking.doctorsPagination"
             >
               <Button
                 variant="outline"
                 size="sm"
                 :disabled="doctorsPage <= 1 || isLoading"
-                aria-label="Previous page of doctors"
+                :aria-label="c.booking.prevPage"
                 data-testid="doctors-prev"
                 @click="goToDoctorsPage(doctorsPage - 1)"
               >
                 <ChevronLeft class="size-4" aria-hidden="true" />
-                Previous
+                {{ c.common.previous }}
               </Button>
 
               <div class="flex items-center gap-1">
@@ -771,7 +764,7 @@ onMounted(async () => {
                       ? 'border-primary bg-primary/10 text-primary'
                       : 'border-border text-muted-foreground hover:border-primary/40 hover:text-foreground'"
                     :aria-current="token === doctorsPage ? 'page' : undefined"
-                    :aria-label="`Page ${token}`"
+                    :aria-label="c.booking.pageAria(token)"
                     :disabled="isLoading"
                     @click="goToDoctorPage(token)"
                   >
@@ -784,16 +777,16 @@ onMounted(async () => {
                 variant="outline"
                 size="sm"
                 :disabled="doctorsPage >= doctorsTotalPages || isLoading"
-                aria-label="Next page of doctors"
+                :aria-label="c.booking.nextPage"
                 data-testid="doctors-next"
                 @click="goToDoctorsPage(doctorsPage + 1)"
               >
-                Next
-                <ChevronRight class="size-4" aria-hidden="true" />
+                {{ c.common.next }}
+                <ChevronRight class="size-4 rtl:rotate-180" aria-hidden="true" />
               </Button>
 
               <span class="w-full text-center text-sm text-muted-foreground sm:w-auto" data-testid="doctors-page-label">
-                Page {{ doctorsPage }} of {{ doctorsTotalPages }} · {{ doctorsTotal }} doctors
+                {{ c.booking.pageLabel(doctorsPage, doctorsTotalPages, doctorsTotal) }}
               </span>
             </nav>
           </template>
@@ -801,10 +794,10 @@ onMounted(async () => {
           <!-- Step 2: date -->
           <template v-else-if="step === 2">
             <div class="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-muted/40 p-3 text-sm">
-              <span class="text-muted-foreground">Doctor:</span>
+              <span class="text-muted-foreground">{{ c.booking.doctorLabel }}</span>
               <span class="font-semibold text-foreground">{{ selectedDoctor?.name }}</span>
               <Button variant="link" size="sm" class="ms-auto h-auto p-0" data-testid="change-doctor-step" @click="goBack">
-                Change doctor
+                {{ c.booking.changeDoctor }}
               </Button>
             </div>
 
@@ -819,16 +812,16 @@ onMounted(async () => {
               </span>
               <div class="min-w-0 flex-1">
                 <p class="text-sm font-semibold text-foreground">
-                  Selected: {{ formatDateLabel(selectedDate) }}
+                  {{ c.booking.selectedLabel(formatDateLabel(selectedDate)) }}
                 </p>
                 <p class="text-xs leading-relaxed text-muted-foreground">
-                  Choose another highlighted day to change it.
+                  {{ c.booking.chooseAnotherDay }}
                 </p>
               </div>
             </div>
 
             <div class="mb-3 flex items-center justify-between gap-2">
-              <Button variant="ghost" size="icon" aria-label="Previous month" data-testid="calendar-prev-month" @click="onMonthChange(-1)">
+              <Button variant="ghost" size="icon" :aria-label="c.appointments.previousMonth" data-testid="calendar-prev-month" @click="onMonthChange(-1)">
                 <ChevronLeft class="size-5" />
               </Button>
               <div
@@ -837,9 +830,9 @@ onMounted(async () => {
                 aria-live="polite"
               >
                 <CalendarIcon class="size-4 text-primary" aria-hidden="true" />
-                {{ new Date(currentYear, currentMonth - 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) }}
+                {{ formatMonthYear(new Date(currentYear, currentMonth - 1), locale) }}
               </div>
-              <Button variant="ghost" size="icon" aria-label="Next month" data-testid="calendar-next-month" @click="onMonthChange(1)">
+              <Button variant="ghost" size="icon" :aria-label="c.appointments.nextMonth" data-testid="calendar-next-month" @click="onMonthChange(1)">
                 <ChevronRight class="size-5" />
               </Button>
             </div>
@@ -847,7 +840,7 @@ onMounted(async () => {
             <ClientOnly>
               <FullCalendar :key="calendarKey" :options="calendarOptions" />
               <template #fallback>
-                <div class="py-10 text-center text-sm text-muted-foreground">Loading calendar…</div>
+                <div class="py-10 text-center text-sm text-muted-foreground">{{ c.booking.loadingCalendar }}</div>
               </template>
             </ClientOnly>
 
@@ -858,14 +851,14 @@ onMounted(async () => {
               role="status"
             >
               <span class="size-3.5 animate-spin rounded-full border-2 border-primary border-t-transparent" aria-hidden="true" />
-              Checking available days…
+              {{ c.booking.checkingDays }}
             </div>
             <div
               v-else-if="!isLoading && availableDates.length === 0 && !error"
               class="mt-4 rounded-2xl border border-dashed border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground"
               data-testid="dates-empty"
             >
-              No available days this month. Try another month or choose a different doctor.
+              {{ c.booking.noDays }}
             </div>
             <div
               v-if="error"
@@ -875,12 +868,12 @@ onMounted(async () => {
             >
               <AlertCircle class="size-5 shrink-0 text-destructive" aria-hidden="true" />
               <div class="min-w-0 flex-1">
-                <p class="text-sm font-medium text-foreground">Couldn't load availability for this month.</p>
+                <p class="text-sm font-medium text-foreground">{{ c.booking.availabilityFailed }}</p>
                 <p class="text-xs leading-relaxed text-muted-foreground">{{ error }}</p>
               </div>
               <Button variant="outline" size="sm" data-testid="dates-retry" @click="loadDates(currentMonth, currentYear, true)">
                 <RefreshCw class="size-4" aria-hidden="true" />
-                Retry
+                {{ c.common.retry }}
               </Button>
             </div>
 
@@ -892,21 +885,21 @@ onMounted(async () => {
                 <span class="flex size-4 items-center justify-center rounded-md bg-primary text-primary-foreground ring-2 ring-primary/30">
                   <Check class="size-3" aria-hidden="true" />
                 </span>
-                Selected date
+                {{ c.booking.legendSelected }}
               </span>
               <span class="inline-flex items-center gap-1.5">
                 <span class="size-4 rounded-md border border-primary/60 bg-primary/10" aria-hidden="true" />
-                Available — choose one
+                {{ c.booking.legendAvailable }}
               </span>
               <span class="inline-flex items-center gap-1.5">
                 <span class="flex size-4 items-center justify-center rounded-md border border-dashed border-border bg-muted/60" aria-hidden="true">
                   <X class="size-3" />
                 </span>
-                Unavailable
+                {{ c.booking.legendUnavailable }}
               </span>
               <span class="inline-flex items-center gap-1.5">
                 <Clock class="size-4" aria-hidden="true" />
-                Past — cannot be selected
+                {{ c.booking.legendPast }}
               </span>
             </div>
           </template>
@@ -918,7 +911,7 @@ onMounted(async () => {
               <span class="font-semibold text-foreground">{{ selectedDate ? formatDateLabel(selectedDate) : '' }}</span>
               <span class="text-muted-foreground">· {{ selectedDoctor?.name }}</span>
               <Button variant="link" size="sm" class="ms-auto h-auto p-0" data-testid="change-day-step" @click="goBack">
-                Change day
+                {{ c.booking.changeDay }}
               </Button>
             </div>
 
@@ -929,7 +922,7 @@ onMounted(async () => {
               role="status"
             >
               <span class="size-4 animate-spin rounded-full border-2 border-primary border-t-transparent" aria-hidden="true" />
-              Checking available times…
+              {{ c.booking.checkingTimes }}
             </div>
             <div
               v-else-if="!isLoading && availableSlots.length === 0 && !error"
@@ -937,14 +930,14 @@ onMounted(async () => {
               data-testid="slots-empty"
             >
               <Clock class="mx-auto size-7 text-muted-foreground" aria-hidden="true" />
-              <p class="mt-3 text-sm font-medium text-foreground">No available times on this day</p>
-              <p class="mt-1 text-sm text-muted-foreground">Go back and choose another day.</p>
+              <p class="mt-3 text-sm font-medium text-foreground">{{ c.booking.noTimes }}</p>
+              <p class="mt-1 text-sm text-muted-foreground">{{ c.booking.goBackAnotherDay }}</p>
             </div>
             <div v-else>
               <h3 class="mb-3 text-sm font-semibold text-foreground">
-                Available times
+                {{ c.booking.availableTimes }}
               </h3>
-              <div class="grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Available appointment times">
+              <div class="grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" :aria-label="c.booking.availableTimesAria">
                 <Button
                   v-for="slot in availableSlots"
                   :key="`${slot.startTime}`"
@@ -955,7 +948,7 @@ onMounted(async () => {
                   :class="selectedSlot?.startTime === slot.startTime ? 'border-primary bg-primary/10 text-primary' : ''"
                   @click="selectSlot(selectedDate ?? '', slot)"
                 >
-                  {{ slot.startTime }}
+                  {{ formatClock(slot.startTime, locale) }}
                 </Button>
               </div>
             </div>
@@ -973,7 +966,7 @@ onMounted(async () => {
                 @click="selectedDate && fetchAvailableSlots(selectedDate)"
               >
                 <RefreshCw class="size-4" aria-hidden="true" />
-                Retry loading times
+                {{ c.booking.retryTimes }}
               </Button>
             </div>
           </template>
@@ -983,7 +976,7 @@ onMounted(async () => {
             <div
               class="grid gap-3 sm:grid-cols-2"
               role="radiogroup"
-              aria-label="Appointment type"
+              :aria-label="c.booking.appointmentType"
               data-testid="appointment-type-group"
             >
               <button
@@ -999,9 +992,9 @@ onMounted(async () => {
               >
                 <Laptop class="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
                 <span class="flex flex-col gap-1">
-                  <span class="text-sm font-semibold text-foreground">Online</span>
+                  <span class="text-sm font-semibold text-foreground">{{ c.booking.online }}</span>
                   <span class="text-sm leading-relaxed text-muted-foreground">
-                    Join your session from anywhere. Payment is required to confirm.
+                    {{ c.booking.onlineHint }}
                   </span>
                 </span>
               </button>
@@ -1018,15 +1011,15 @@ onMounted(async () => {
               >
                 <MapPin class="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
                 <span class="flex flex-col gap-1">
-                  <span class="text-sm font-semibold text-foreground">In clinic</span>
+                  <span class="text-sm font-semibold text-foreground">{{ c.booking.inClinic }}</span>
                   <span class="text-sm leading-relaxed text-muted-foreground">
-                    Attend your session at the academy.
+                    {{ c.booking.inClinicHint }}
                   </span>
                 </span>
               </button>
             </div>
             <p class="mt-4 rounded-xl bg-muted/40 p-3 text-sm leading-relaxed text-muted-foreground">
-              Both appointment types use the same available times shown in the previous step.
+              {{ c.booking.sameTimes }}
             </p>
           </template>
 
@@ -1034,55 +1027,69 @@ onMounted(async () => {
           <template v-else>
             <dl class="divide-y divide-border overflow-hidden rounded-2xl border border-border">
               <div v-if="selectedDoctor" class="flex justify-between gap-4 px-5 py-4">
-                <dt class="text-sm text-muted-foreground">Doctor</dt>
+                <dt class="text-sm text-muted-foreground">{{ c.booking.reviewDoctor }}</dt>
                 <dd class="text-end text-sm font-medium text-foreground">{{ selectedDoctor.name }}</dd>
               </div>
               <div class="flex justify-between gap-4 px-5 py-4">
-                <dt class="text-sm text-muted-foreground">Appointment type</dt>
+                <dt class="text-sm text-muted-foreground">{{ c.booking.reviewType }}</dt>
                 <dd class="text-end text-sm font-medium text-foreground">
-                  {{ sessionType === 'IN_CLINIC' ? 'In clinic' : 'Online' }}
+                  {{ sessionType === 'IN_CLINIC' ? c.booking.inClinic : c.booking.online }}
                 </dd>
               </div>
               <div class="flex justify-between gap-4 px-5 py-4">
-                <dt class="text-sm text-muted-foreground">Date</dt>
+                <dt class="text-sm text-muted-foreground">{{ c.booking.reviewDate }}</dt>
                 <dd class="text-end text-sm font-medium text-foreground">
                   {{ selectedDate ? formatDateLabel(selectedDate) : '' }}
                 </dd>
               </div>
               <div class="flex justify-between gap-4 px-5 py-4">
-                <dt class="text-sm text-muted-foreground">Time</dt>
+                <dt class="text-sm text-muted-foreground">{{ c.booking.reviewTime }}</dt>
                 <dd class="text-end text-sm font-medium text-foreground">
                   {{ selectedSlot ? formatTimeLabel(selectedSlot) : '' }}
                 </dd>
               </div>
               <div class="flex justify-between gap-4 px-5 py-4">
-                <dt class="text-sm text-muted-foreground">Duration</dt>
+                <dt class="text-sm text-muted-foreground">{{ c.booking.reviewDuration }}</dt>
                 <dd class="text-end text-sm font-medium text-foreground">
-                  {{ selectedSlot?.sessionDuration }} minutes
+                  {{ c.booking.minutesValue(selectedSlot?.sessionDuration ?? 0) }}
                 </dd>
               </div>
               <div class="flex flex-col gap-1 bg-muted/40 px-5 py-4 sm:flex-row sm:justify-between sm:gap-6">
-                <dt class="text-sm font-medium text-foreground">Price</dt>
+                <dt class="text-sm font-medium text-foreground">{{ c.booking.reviewPrice }}</dt>
                 <dd class="text-sm leading-relaxed text-muted-foreground sm:max-w-sm sm:text-end">
                   <span class="font-medium text-foreground" data-testid="review-price">
-                    {{ reviewPriceLabel() ?? 'Price not set' }}
+                    {{ reviewPriceLabel() ?? c.booking.priceNotSet }}
                   </span>
                   <span class="mt-1 block">
                     <template v-if="sessionType === 'ONLINE'">
                       <template v-if="reviewPriceLabel()">
-                        This is the full price for the session. You'll see the exact amount before you pay.
+                        {{ c.booking.priceFull }}
                       </template>
                       <template v-else>
-                        No price has been set for this doctor. Please contact the academy before continuing.
+                        {{ c.booking.priceMissing }}
                       </template>
                     </template>
                     <template v-else>
-                      In-clinic sessions are confirmed right away.
+                      {{ c.booking.inClinicConfirm }}
                     </template>
                   </span>
                 </dd>
               </div>
             </dl>
+
+            <div class="mt-4 rounded-2xl border border-border bg-muted/30 p-4" data-testid="booking-policy">
+              <p class="text-sm font-semibold text-foreground">{{ c.booking.policyTitle }}</p>
+              <p class="mt-1 text-xs leading-relaxed text-muted-foreground">{{ c.booking.policyBody }}</p>
+              <label class="mt-3 flex items-start gap-2.5 text-xs font-medium text-foreground">
+                <input
+                  v-model="consent"
+                  type="checkbox"
+                  class="mt-0.5 size-4 shrink-0 rounded border-border accent-primary"
+                  data-testid="booking-consent"
+                />
+                <span>{{ c.booking.consent }}</span>
+              </label>
+            </div>
           </template>
 
           <div
@@ -1105,8 +1112,8 @@ onMounted(async () => {
             :disabled="isLoading || isSubmitting"
             @click="onBack"
           >
-            <ArrowLeft class="size-4" aria-hidden="true" />
-            Back
+            <ArrowLeft class="size-4 rtl:rotate-180" aria-hidden="true" />
+            {{ c.common.back }}
           </Button>
           <div class="w-full sm:flex-1" />
           <Button
@@ -1116,20 +1123,20 @@ onMounted(async () => {
             :disabled="!canAdvance || isLoading || isSubmitting"
             @click="onNext"
           >
-            Next
-            <ArrowRight class="size-4" aria-hidden="true" />
+            {{ c.common.next }}
+            <ArrowRight class="size-4 rtl:rotate-180" aria-hidden="true" />
           </Button>
           <Button
             v-else
             class="w-full sm:w-auto"
             data-testid="confirm-pay"
-            :disabled="!canSubmit || isLoading || isSubmitting"
+            :disabled="!canSubmit || !consent || isLoading || isSubmitting"
             @click="createAndPay"
           >
             <span v-if="isSubmitting" class="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />
             {{ isSubmitting
-              ? 'Preparing your payment…'
-              : sessionType === 'IN_CLINIC' ? 'Confirm booking' : 'Confirm and Pay' }}
+              ? c.booking.preparingPayment
+              : sessionType === 'IN_CLINIC' ? c.booking.confirmBooking : c.booking.confirmAndPay }}
           </Button>
         </CardFooter>
       </Card>

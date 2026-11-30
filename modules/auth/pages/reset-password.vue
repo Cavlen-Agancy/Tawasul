@@ -1,29 +1,36 @@
 <script setup lang="ts">
 import { z } from 'zod'
 import { getApiMessage } from '~/lib/api'
+import { usePatientCopy } from '~/lib/patient-copy'
 
 definePageMeta({ layout: 'default' })
 
+const { c } = usePatientCopy()
 const route = useRoute()
-
-const resetSchema = z
-  .object({
-    newPassword: z.string().min(8, 'Password must be at least 8 characters'),
-    confirmPassword: z.string(),
-  })
-  .refine((v) => v.newPassword === v.confirmPassword, {
-    path: ['confirmPassword'],
-    message: 'Passwords do not match',
-  })
 
 const newPassword = ref('')
 const confirmPassword = ref('')
 const error = ref('')
-const success = ref('')
+const success = ref(false)
 const submitting = ref(false)
 
+function buildSchema() {
+  return z
+    .object({
+      newPassword: z.string().min(8, c.value.auth.passwordMin),
+      confirmPassword: z.string(),
+    })
+    .refine((v) => v.newPassword === v.confirmPassword, {
+      path: ['confirmPassword'],
+      message: c.value.auth.passwordsMismatch,
+    })
+}
+
 function issueFor(field: string): string | undefined {
-  const parsed = resetSchema.safeParse({ newPassword: newPassword.value, confirmPassword: confirmPassword.value })
+  const parsed = buildSchema().safeParse({
+    newPassword: newPassword.value,
+    confirmPassword: confirmPassword.value,
+  })
   if (!parsed.success) {
     return parsed.error.issues.find((i) => i.path[0] === field)?.message
   }
@@ -32,25 +39,28 @@ function issueFor(field: string): string | undefined {
 
 async function onSubmit() {
   error.value = ''
-  const parsed = resetSchema.safeParse({ newPassword: newPassword.value, confirmPassword: confirmPassword.value })
+  const parsed = buildSchema().safeParse({
+    newPassword: newPassword.value,
+    confirmPassword: confirmPassword.value,
+  })
   if (!parsed.success) return
 
   const token = route.query.token
   if (typeof token !== 'string' || !token) {
-    error.value = 'Invalid or expired link'
+    error.value = c.value.auth.invalidLink
     return
   }
 
   submitting.value = true
   try {
-    const res = await $fetch<{ message: string }>('/api/auth/reset-password', {
+    await $fetch('/api/auth/reset-password', {
       method: 'POST',
       body: { token, newPassword: newPassword.value },
     })
-    success.value = res.message
+    success.value = true
     setTimeout(() => navigateTo('/login'), 2000)
   } catch (e) {
-    error.value = getApiMessage(e)
+    error.value = getApiMessage(e, c.value.auth.invalidLink)
   } finally {
     submitting.value = false
   }
@@ -62,16 +72,16 @@ async function onSubmit() {
     <Card class="w-full max-w-[440px] p-6 sm:p-8">
       <CardHeader class="p-0 pb-6">
         <CardTitle class="text-2xl font-semibold tracking-tight">
-          Set a new password
+          {{ c.auth.resetTitle }}
         </CardTitle>
         <CardDescription class="mt-2 text-sm">
-          Choose a strong password you haven't used before.
+          {{ c.auth.resetSubtitle }}
         </CardDescription>
       </CardHeader>
 
       <form v-if="!success" class="flex flex-col gap-4" @submit.prevent="onSubmit">
         <div class="flex flex-col gap-1.5">
-          <label for="reset-password" class="text-sm font-medium">New Password</label>
+          <label for="reset-password" class="text-sm font-medium">{{ c.auth.newPassword }}</label>
           <Input
             id="reset-password"
             v-model="newPassword"
@@ -79,7 +89,7 @@ async function onSubmit() {
             type="password"
             name="newPassword"
             autocomplete="new-password"
-            placeholder="At least 8 characters"
+            dir="ltr"
             :error="Boolean(issueFor('newPassword'))"
           >
           </Input>
@@ -87,7 +97,7 @@ async function onSubmit() {
         </div>
 
         <div class="flex flex-col gap-1.5">
-          <label for="reset-confirm" class="text-sm font-medium">Confirm New Password</label>
+          <label for="reset-confirm" class="text-sm font-medium">{{ c.auth.confirmPassword }}</label>
           <Input
             id="reset-confirm"
             v-model="confirmPassword"
@@ -95,7 +105,7 @@ async function onSubmit() {
             type="password"
             name="confirmPassword"
             autocomplete="new-password"
-            placeholder="Repeat your new password"
+            dir="ltr"
             :error="Boolean(issueFor('confirmPassword'))"
           >
           </Input>
@@ -105,13 +115,16 @@ async function onSubmit() {
         <p v-if="error" data-testid="reset-error" class="text-sm text-destructive">{{ error }}</p>
 
         <Button type="submit" data-testid="reset-submit" class="mt-2 w-full" :disabled="submitting">
-          {{ submitting ? 'Updating…' : 'Update password' }}
+          {{ submitting ? c.auth.resetSubmitting : c.auth.resetSubmit }}
         </Button>
+
+        <NuxtLink to="/forgot-password" class="text-center text-sm font-semibold text-primary hover:underline">
+          {{ c.auth.requestNewLink }}
+        </NuxtLink>
       </form>
 
       <CardContent v-else data-testid="reset-success" class="p-0">
-        <p class="text-base font-medium text-success">✓ {{ success }}</p>
-        <p class="mt-2 text-sm text-muted-foreground">Redirecting you to login…</p>
+        <p class="text-base font-medium text-success">✓ {{ c.auth.resetDone }}</p>
       </CardContent>
     </Card>
   </div>
