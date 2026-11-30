@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-vue-next'
 import type { AdminBlogImage, AdminBlogPost, AdminBlogPostCreateInput } from '~/modules/admin/composables/types'
+import { onBeforeRouteLeave } from 'vue-router'
 import { cleanAdminMessage } from '~/lib/admin-error'
 import { formatAdminDate } from '~/lib/date'
 
@@ -92,6 +93,31 @@ const galleryImages = computed(() => blogImages.value.filter((image) => image.id
 const restGallery = computed(() => galleryImages.value.filter((image) => image.url !== post.value?.coverImage))
 const bodyWords = computed(() => form.value.body.trim().split(/\s+/).filter(Boolean).length)
 const busy = computed(() => processing.value || saving.value || reordering.value || Boolean(coverSavingId.value) || Boolean(savingAltId.value))
+
+/**
+ * Compares the editable fields against the last server state so the page can
+ * warn before an accidental navigation throws away typed content.
+ */
+const dirty = computed(() => {
+  const saved = post.value
+  if (!saved) return false
+  return form.value.title !== saved.title
+    || form.value.excerpt !== saved.excerpt
+    || form.value.body !== saved.body
+    || form.value.author !== saved.author
+    || form.value.category !== (saved.category ?? '')
+    || form.value.status !== saved.status
+})
+
+function hasUnsavedWork(): boolean {
+  return props.mode === 'edit' && Boolean(post.value) && (dirty.value || uploading.value)
+}
+
+function onBeforeUnload(event: BeforeUnloadEvent) {
+  if (!hasUnsavedWork()) return
+  event.preventDefault()
+  event.returnValue = ''
+}
 
 function imageKey(image: AdminBlogImage): string {
   return image.id ?? 'legacy'
@@ -412,15 +438,22 @@ function coverLabel(image: AdminBlogImage): string {
 }
 
 onMounted(() => {
+  window.addEventListener('beforeunload', onBeforeUnload)
   if (props.mode === 'edit') void load()
   else form.value = emptyForm()
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', onBeforeUnload)
   for (const item of uploadQueue.value) {
     item.controller?.abort()
     URL.revokeObjectURL(item.previewUrl)
   }
+})
+
+onBeforeRouteLeave(() => {
+  if (!hasUnsavedWork()) return true
+  return window.confirm('You have unsaved changes to this article. Leave without saving?')
 })
 </script>
 
@@ -531,6 +564,10 @@ onBeforeUnmount(() => {
               <Loader2 v-if="saving" class="size-4 animate-spin" aria-hidden="true" />
               {{ saving ? 'Saving…' : mode === 'create' ? 'Create article' : 'Save changes' }}
             </Button>
+            <p v-if="dirty" class="flex items-center gap-1.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400" data-testid="blog-editor-unsaved">
+              <AlertCircle class="size-3.5" aria-hidden="true" />
+              Unsaved changes
+            </p>
             <NuxtLink to="/admin/blog" class="inline-flex min-h-10 items-center rounded-full px-4 text-xs font-bold text-muted-foreground transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
               Cancel
             </NuxtLink>
