@@ -235,8 +235,9 @@ function doctorSpecializations(doctor: PublicDoctor): string[] {
 }
 
 function doctorPriceLabel(doctor: PublicDoctor | null): string {
+  // Flat per-session price.
   const label = doctor ? configuredPriceLabel(doctor.effectivePriceCents, doctor.currency) : null
-  return label ? `${label} / hour` : 'Price not set'
+  return label ?? 'Price not set'
 }
 
 function doctorDurationLabel(doctor: PublicDoctor | null): string {
@@ -246,8 +247,7 @@ function doctorDurationLabel(doctor: PublicDoctor | null): string {
 function reviewPriceLabel(): string | null {
   const doctor = selectedDoctor.value
   if (!doctor || !selectedSlot.value) return null
-  const cents = Math.round((doctor.effectivePriceCents * selectedSlot.value.sessionDuration) / 60)
-  return configuredPriceLabel(cents, doctor.currency)
+  return configuredPriceLabel(doctor.effectivePriceCents, doctor.currency)
 }
 
 function isDoctorSelected(doctor: PublicDoctor): boolean {
@@ -1066,14 +1066,12 @@ onMounted(async () => {
                 <dt class="text-sm font-medium text-foreground">Price</dt>
                 <dd class="text-sm leading-relaxed text-muted-foreground sm:max-w-sm sm:text-end">
                   <span class="font-medium text-foreground" data-testid="review-price">
-                    {{ reviewPriceLabel()
-                      ? `${reviewPriceLabel()} for ${selectedSlot?.sessionDuration} minutes`
-                      : 'Price not set' }}
+                    {{ reviewPriceLabel() ?? 'Price not set' }}
                   </span>
                   <span class="mt-1 block">
                     <template v-if="sessionType === 'ONLINE'">
                       <template v-if="reviewPriceLabel()">
-                        Based on your doctor's {{ selectedSlot?.sessionDuration }}-minute session rate. You'll see the exact amount before you pay.
+                        This is the full price for the session. You'll see the exact amount before you pay.
                       </template>
                       <template v-else>
                         No price has been set for this doctor. Please contact the academy before continuing.

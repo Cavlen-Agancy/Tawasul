@@ -8,9 +8,11 @@ describe('doctor pricing (integer minor units)', () => {
     expect(majorToCents('1234.56')).toBe(123456)
   })
 
-  it('uses per-doctor price when configured', () => {
+  it('uses the per-doctor price as a flat per-session price when configured', () => {
+    // The listed price is the session price: duration never changes it.
     expect(bookingAmountCents(40000, '999.00', 60)).toBe(40000)
-    expect(bookingAmountCents(40000, '999.00', 30)).toBe(20000)
+    expect(bookingAmountCents(40000, '999.00', 30)).toBe(40000)
+    expect(bookingAmountCents(40000, '999.00', 45)).toBe(40000)
   })
 
   it('keeps legacy global price for doctors without a configured price', () => {

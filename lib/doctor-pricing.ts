@@ -7,15 +7,18 @@ export function majorToCents(value: string | number | { toFixed(digits: number):
 }
 
 /**
- * Authoritative booking amount in minor units. Per-doctor price wins; a doctor
- * with no configured price keeps the legacy global hourly price.
+ * Authoritative booking amount in minor units. A doctor's configured price is
+ * a FLAT per-session price: the patient pays the listed price regardless of
+ * the session duration. A doctor with no configured price keeps the legacy
+ * global hourly price, prorated by duration.
  */
 export function bookingAmountCents(
   doctorPriceCents: number,
   legacyHourlyPrice: string | number | { toFixed(digits: number): string },
   durationMinutes: number,
 ): number {
-  const hourlyCents = doctorPriceCents > 0 ? doctorPriceCents : majorToCents(legacyHourlyPrice)
+  if (doctorPriceCents > 0) return doctorPriceCents
+  const hourlyCents = majorToCents(legacyHourlyPrice)
   return Math.round((hourlyCents * durationMinutes) / 60)
 }
 

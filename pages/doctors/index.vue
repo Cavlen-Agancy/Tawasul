@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { AlertCircle, RefreshCw, Stethoscope } from 'lucide-vue-next'
 import { siteConfig } from '~/lib/site'
-import { bookingAmountCents, configuredPriceLabel } from '~/lib/doctor-pricing'
+import { configuredPriceLabel } from '~/lib/doctor-pricing'
 import type { PublicDoctor } from '~/modules/booking/composables/types'
 
 definePageMeta({ layout: 'default' })
@@ -30,9 +30,8 @@ async function load() {
 }
 
 function priceLabel(doctor: PublicDoctor): string {
-  // Show the price of one session at the configured duration.
-  const sessionCents = bookingAmountCents(doctor.effectivePriceCents, 0, doctor.sessionDuration || 60)
-  return configuredPriceLabel(sessionCents, doctor.currency) ?? 'السعر غير محدد'
+  // The listed price is the flat per-session price.
+  return configuredPriceLabel(doctor.effectivePriceCents, doctor.currency) ?? 'السعر غير محدد'
 }
 
 onMounted(load)
