@@ -147,7 +147,7 @@ async function confirmDelete() {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-6xl p-4 md:p-8">
+  <div class="w-full p-4 md:p-8">
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 class="text-2xl font-bold tracking-tight text-foreground" data-testid="page-title">Blog articles</h1>

@@ -40,7 +40,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-[1100px] p-4 md:p-8">
+  <div class="w-full p-4 md:p-8">
     <NuxtLink to="/admin/patients" class="text-sm font-medium text-primary hover:underline">← All patients</NuxtLink>
     <h1 class="mt-2 text-2xl font-semibold tracking-tight text-foreground" data-testid="page-title">
       {{ currentPatient?.name ?? 'Patient' }}

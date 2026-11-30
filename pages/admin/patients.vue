@@ -237,7 +237,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-[1360px] p-4 md:p-8" @click="closeAllMenus">
+  <div class="w-full p-4 md:p-8" @click="closeAllMenus">
     <!-- Page Header -->
     <div class="flex flex-wrap items-center justify-between gap-4">
       <div>

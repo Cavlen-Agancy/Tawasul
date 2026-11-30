@@ -14,10 +14,6 @@ nice -n 10 ionice -c2 -n7 docker compose -f docker-compose.prod.yml build app
 
 docker compose -f docker-compose.prod.yml run --rm migrate
 
-# One-time: ensure dedicated ADMIN account exists (idempotent upsert).
-# TODO: remove this line and prisma/ensure-admin.mjs after first successful run.
-docker compose -f docker-compose.prod.yml run --rm app node prisma/ensure-admin.mjs
-
 docker compose -f docker-compose.prod.yml up -d --force-recreate app
 docker compose -f docker-compose.prod.yml up -d livekit
 

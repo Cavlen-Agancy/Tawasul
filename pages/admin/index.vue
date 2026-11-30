@@ -98,7 +98,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-[1100px] p-4 md:p-8">
+  <div class="w-full p-4 md:p-8">
     <!-- ADMIN OVERVIEW VIEW (Only shown to Administrators) -->
     <div v-if="canSeeOverview">
       <div class="flex flex-wrap items-center justify-between gap-4">

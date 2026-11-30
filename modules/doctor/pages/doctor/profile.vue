@@ -74,7 +74,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-[900px]">
+  <div class="w-full px-4 pb-16 lg:px-8">
     <h1 class="text-2xl font-semibold tracking-tight text-foreground" data-testid="page-title">
       My Profile
     </h1>

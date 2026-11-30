@@ -137,7 +137,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-[1360px] p-4 md:p-8">
+  <div class="w-full p-4 md:p-8">
     <!-- Back link -->
     <button
       type="button"
