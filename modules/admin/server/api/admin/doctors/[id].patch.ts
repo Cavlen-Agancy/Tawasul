@@ -1,5 +1,6 @@
 import { defineEventHandler, readBody, getRouterParam, createError } from 'h3'
 import { prisma } from '~/server/utils/prisma'
+import { hashPassword } from '~/server/utils/auth'
 import { requirePermission } from '~/server/utils/permissions'
 import { adminDoctorPatchSchema, validationMessage } from '~/server/utils/validation'
 
@@ -17,15 +18,31 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: validationMessage(parsed.error) })
   }
 
-  const doctor = await prisma.doctor.findUnique({ where: { id } })
+  const doctor = await prisma.doctor.findUnique({
+    where: { id },
+    include: { user: { select: { email: true } } },
+  })
   if (!doctor) {
     throw createError({ statusCode: 404, message: 'Doctor not found' })
   }
 
-  const { name, phone, bio, specializations, isActive, consultationPriceCents, currency, sessionDuration } = parsed.data
+  const { name, email, password, phone, bio, specializations, isActive, consultationPriceCents, currency, sessionDuration } = parsed.data
 
-  const userUpdateData: { name?: string; phone?: string | null; isActive?: boolean } = {}
+  const userUpdateData: { name?: string; email?: string; password?: string; phone?: string | null; isActive?: boolean } = {}
   if (name !== undefined) userUpdateData.name = name
+  if (email !== undefined) {
+    const normalizedEmail = email.toLowerCase()
+    if (normalizedEmail !== doctor.user.email) {
+      const existing = await prisma.user.findUnique({ where: { email: normalizedEmail } })
+      if (existing) {
+        throw createError({ statusCode: 400, message: 'Email already in use' })
+      }
+    }
+    userUpdateData.email = normalizedEmail
+  }
+  if (password !== undefined) {
+    userUpdateData.password = await hashPassword(password)
+  }
   if (phone !== undefined) userUpdateData.phone = phone ? phone : null
   if (isActive !== undefined) userUpdateData.isActive = isActive
 

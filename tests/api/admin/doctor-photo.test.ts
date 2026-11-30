@@ -22,6 +22,7 @@ vi.mock('~/server/utils/prisma', () => ({
   prisma: {
     doctor: { findUnique: vi.fn(async () => ({ userId: 'user-1' })) },
     user: { update: vi.fn(async () => ({})) },
+    permission: { findMany: vi.fn(async () => []) },
   },
 }))
 
@@ -61,10 +62,22 @@ describe('admin doctor photo upload', () => {
     })
   })
 
-  it('denies STAFF before any file or database write', async () => {
-    await expect(handler(uploadEvent(staff))).rejects.toMatchObject({ statusCode: 403 })
+  it('denies DOCTOR before any file or database write', async () => {
+    const doctor = { user: { userId: 'doctor-1', email: 'doctor@test.com', accountType: 'DOCTOR' } }
+    await expect(handler(uploadEvent(doctor))).rejects.toMatchObject({ statusCode: 403 })
     expect(fs.writeFileSync).not.toHaveBeenCalled()
     expect(prisma.user.update).not.toHaveBeenCalled()
+  })
+
+  it('denies STAFF without the DOCTORS permission and allows STAFF with it', async () => {
+    vi.mocked(prisma.permission.findMany).mockResolvedValueOnce([])
+    await expect(handler(uploadEvent(staff))).rejects.toMatchObject({ statusCode: 403 })
+    expect(fs.writeFileSync).not.toHaveBeenCalled()
+
+    vi.mocked(prisma.permission.findMany).mockResolvedValueOnce([{ id: 'p1' }] as never)
+    const result = await handler(uploadEvent(staff)) as { photoUrl: string }
+    expect(result.photoUrl).toMatch(/^\/doctors\/user-1-\d+\.jpg$/)
+    expect(fs.writeFileSync).toHaveBeenCalledTimes(1)
   })
 
   it('rejects invalid image bytes without writing', async () => {

@@ -22,6 +22,8 @@ import {
   FileSpreadsheet,
   Plus,
   Trash2,
+  Eye,
+  EyeOff,
 } from 'lucide-vue-next'
 import type { AdminDoctor } from '~/modules/admin/composables/types'
 import { warnDoctorPhotoDecodeFailure } from '~/lib/doctor-photo'
@@ -81,7 +83,10 @@ const addForm = ref({ name: '', email: '', password: '', price: '0', currency: '
 const addPhoto = ref<File | null>(null)
 const addPhotoPreview = ref('')
 const editId = ref('')
-const editForm = ref({ name: '', email: '', isActive: true, price: '0', currency: 'EGP', duration: 60, bio: '' })
+const editForm = ref({ name: '', email: '', password: '', phone: '', isActive: true, price: '0', currency: 'EGP', duration: 60, bio: '', specializations: [] as string[] })
+const showEditPassword = ref(false)
+const editPhoto = ref<File | null>(null)
+const editPhotoPreview = ref('')
 
 // Bulk Add Doctors Modal state
 const bulkAddOpen = ref(false)
@@ -416,7 +421,14 @@ async function submitAdd() {
   }
 }
 
-function openEdit(id: string) {
+function onEditPhotoChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0] ?? null
+  editPhoto.value = file
+  editPhotoPreview.value = file ? URL.createObjectURL(file) : ''
+}
+
+async function openEdit(id: string) {
   closeAllMenus()
   const d = doctors.value.find((x) => x.id === id)
   if (!d) return
@@ -424,29 +436,59 @@ function openEdit(id: string) {
   editForm.value = {
     name: d.name,
     email: d.email ?? '',
+    password: '',
+    phone: d.phone ?? '',
     isActive: d.isActive,
     price: String(((d.consultationPriceCents ?? 0) / 100).toFixed(2)),
     currency: d.currency ?? 'EGP',
     duration: d.sessionDuration ?? 60,
     bio: d.bio ?? '',
+    specializations: [...(d.specializations ?? [])],
   }
+  showEditPassword.value = false
+  editPhoto.value = null
+  editPhotoPreview.value = ''
   editOpen.value = true
+  // The list payload omits phone/bio/specializations for some doctors; fill from the detail endpoint.
+  const full = await fetchDoctor(id)
+  if (full && editId.value === id && editOpen.value) {
+    editForm.value.phone = full.phone ?? editForm.value.phone
+    editForm.value.bio = full.bio ?? editForm.value.bio
+    editForm.value.specializations = [...(full.specializations ?? editForm.value.specializations)]
+  }
 }
 
 async function submitEdit() {
-  if (!editForm.value.name) return
+  if (!editForm.value.name || !editForm.value.email) return
+  if (editForm.value.password && editForm.value.password.length < 8) {
+    toast({ title: 'Password must be at least 8 characters', variant: 'destructive' })
+    return
+  }
   saving.value = true
   try {
     const price = Number(editForm.value.price)
-    const ok = await updateDoctor(editId.value, {
+    const payload: Record<string, unknown> = {
       name: editForm.value.name,
+      email: editForm.value.email,
+      phone: editForm.value.phone,
       isActive: editForm.value.isActive,
       consultationPriceCents: Number.isFinite(price) && price >= 0 ? Math.round(price * 100) : 0,
       currency: editForm.value.currency,
       sessionDuration: editForm.value.duration,
       bio: editForm.value.bio,
-    })
+      specializations: editForm.value.specializations,
+    }
+    if (editForm.value.password) payload.password = editForm.value.password
+    const ok = await updateDoctor(editId.value, payload)
     if (ok) {
+      if (editPhoto.value) {
+        try {
+          await uploadDoctorPhoto(editId.value, editPhoto.value)
+          await fetchDoctors()
+        } catch {
+          toast({ title: 'Doctor updated, but photo upload failed', variant: 'destructive' })
+        }
+      }
       toast({ title: 'Doctor updated', variant: 'success' })
       if (detailDoctor.value && detailDoctor.value.id === editId.value) {
         detailDoctor.value.name = editForm.value.name
@@ -1587,10 +1629,10 @@ onMounted(() => {
       </Dialog>
     </Teleport>
 
-    <!-- Edit Doctor Modal (Name, Email, Status only) -->
+    <!-- Edit Doctor Modal (all profile, account and pricing fields) -->
     <Teleport to="body">
       <Dialog v-model:open="editOpen">
-        <DialogContent class="max-w-md" data-testid="edit-doctor-dialog">
+        <DialogContent class="max-w-md max-h-[90vh] overflow-y-auto" data-testid="edit-doctor-dialog">
           <DialogHeader>
             <DialogTitle>Edit Doctor</DialogTitle>
           </DialogHeader>
@@ -1617,12 +1659,54 @@ onMounted(() => {
                 v-model="editForm.email"
                 type="email"
                 data-testid="edit-doctor-email"
-                disabled
-                class="opacity-75 cursor-not-allowed bg-muted/50"
+                required
               />
               <p class="text-[11px] text-muted-foreground">
-                Email is tied to account credentials and managed via security settings.
+                This is the doctor's login email. Changing it moves their login to the new address.
               </p>
+            </div>
+
+            <div class="space-y-1.5">
+              <label class="block text-sm font-medium text-foreground" for="edit-password">
+                New password
+              </label>
+              <div class="relative">
+                <Input
+                  id="edit-password"
+                  v-model="editForm.password"
+                  :type="showEditPassword ? 'text' : 'password'"
+                  placeholder="Leave blank to keep the current password"
+                  autocomplete="new-password"
+                  minlength="8"
+                  class="pe-10"
+                  data-testid="edit-doctor-password"
+                />
+                <button
+                  type="button"
+                  data-testid="edit-doctor-password-toggle"
+                  class="absolute end-3 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  :aria-label="showEditPassword ? 'Hide password' : 'Show password'"
+                  @click="showEditPassword = !showEditPassword"
+                >
+                  <EyeOff v-if="showEditPassword" class="h-4 w-4" />
+                  <Eye v-else class="h-4 w-4" />
+                </button>
+              </div>
+              <p class="text-[11px] text-muted-foreground">
+                The current password can't be shown (stored encrypted). Type a new one here to reset it; minimum 8 characters.
+              </p>
+            </div>
+
+            <div class="space-y-1.5">
+              <label class="block text-sm font-medium text-foreground" for="edit-phone">
+                Phone
+              </label>
+              <Input
+                id="edit-phone"
+                v-model="editForm.phone"
+                type="tel"
+                data-testid="edit-doctor-phone"
+              />
             </div>
 
             <div class="space-y-1.5">
@@ -1638,6 +1722,11 @@ onMounted(() => {
                 <option :value="true">Active</option>
                 <option :value="false">Inactive</option>
               </select>
+            </div>
+
+            <div class="space-y-1.5">
+              <span class="block text-sm font-medium text-foreground">Job title / specialization</span>
+              <SpecializationsTagInput v-model="editForm.specializations" />
             </div>
 
             <div class="grid gap-4 sm:grid-cols-2">
@@ -1657,6 +1746,11 @@ onMounted(() => {
                   <option :value="60">60 minutes</option>
                 </select>
               </div>
+            </div>
+            <div class="space-y-1.5">
+              <label for="edit-photo" class="block text-sm font-medium">Profile photo</label>
+              <input id="edit-photo" type="file" accept="image/jpeg,image/png,image/webp" class="w-full text-xs" data-testid="edit-doctor-photo" @change="onEditPhotoChange">
+              <img v-if="editPhotoPreview" :src="editPhotoPreview" alt="Selected doctor photo preview" class="mt-2 size-16 rounded-full object-cover">
             </div>
             <div class="space-y-1.5">
               <label for="edit-bio" class="block text-sm font-medium">Biography (optional)</label>

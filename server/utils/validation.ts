@@ -118,6 +118,8 @@ export const adminDoctorCreateWithAccountSchema = z.object({
 
 export const adminDoctorPatchSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters').max(100).optional(),
+  email: z.string().email('Invalid email format').max(255).optional(),
+  password: z.string().min(8, 'Password must be at least 8 characters').max(200).optional(),
   phone: z.string().max(30).optional().or(z.literal('')),
   bio: z.string().max(2000).optional().or(z.literal('')),
   specializations: z.array(z.string().min(1).max(100)).max(20).optional(),

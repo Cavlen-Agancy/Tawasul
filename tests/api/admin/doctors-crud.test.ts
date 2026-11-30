@@ -1,5 +1,6 @@
 import { describe, expect, it, afterAll } from 'vitest'
 import { prisma } from '~/server/utils/prisma'
+import { comparePassword } from '~/server/utils/auth'
 import postHandler from '~/modules/admin/server/api/admin/doctors/index.post'
 import getHandler from '~/modules/admin/server/api/admin/doctors/[id].get'
 import patchHandler from '~/modules/admin/server/api/admin/doctors/[id].patch'
@@ -185,6 +186,78 @@ describe('PATCH /api/admin/doctors/:id', () => {
     const updatedUser = await prisma.user.findUnique({ where: { id: docRecord!.userId } })
     expect(updatedUser?.name).toBe('Dr. Renamed Doctor')
     expect(updatedUser?.isActive).toBe(true)
+  })
+
+  it('updates email, phone and specializations and rejects a duplicate email', async () => {
+    const staffId = await adminUser()
+    const email = `adc-email-${Date.now()}@test.com`
+    const takenEmail = `adc-taken-${Date.now()}@test.com`
+    const created = await postHandler(createApiEvent({
+      method: 'POST',
+      url: '/api/admin/doctors',
+      body: { name: 'Dr. Email Change', email },
+      context: adminContext(staffId),
+    })) as { id: string }
+    toDeleteDoctors.push(created.id)
+    const docRecord = await prisma.doctor.findUnique({ where: { id: created.id } })
+    toDeleteUsers.push(docRecord!.userId)
+    const other = await createTestUser({ email: takenEmail, emailVerified: true, accountType: 'PATIENT' })
+    toDeleteUsers.push(other.id)
+
+    const newEmail = `adc-new-${Date.now()}@test.com`
+    const res = await patchHandler(createApiEvent({
+      method: 'PATCH',
+      url: `/api/admin/doctors/${created.id}`,
+      body: { email: newEmail.toUpperCase(), phone: '01000000000', specializations: ['Psychiatry'] },
+      context: { ...adminContext(staffId), params: { id: created.id } } as never,
+    }) as never) as { email: string; phone: string; specializations: string[] }
+    expect(res.email).toBe(newEmail)
+    expect(res.phone).toBe('01000000000')
+    expect(res.specializations).toEqual(['Psychiatry'])
+
+    const updatedUser = await prisma.user.findUnique({ where: { id: docRecord!.userId } })
+    expect(updatedUser?.email).toBe(newEmail)
+
+    await expect(patchHandler(createApiEvent({
+      method: 'PATCH',
+      url: `/api/admin/doctors/${created.id}`,
+      body: { email: takenEmail },
+      context: { ...adminContext(staffId), params: { id: created.id } } as never,
+    }) as never)).rejects.toMatchObject({ statusCode: 400 })
+  })
+
+  it('resets the doctor password and the new password logs in', async () => {
+    const staffId = await adminUser()
+    const email = `adc-pass-${Date.now()}@test.com`
+    const created = await postHandler(createApiEvent({
+      method: 'POST',
+      url: '/api/admin/doctors',
+      body: { name: 'Dr. Password Reset', email },
+      context: adminContext(staffId),
+    })) as { id: string }
+    toDeleteDoctors.push(created.id)
+    const docRecord = await prisma.doctor.findUnique({ where: { id: created.id } })
+    toDeleteUsers.push(docRecord!.userId)
+    const before = (await prisma.user.findUnique({ where: { id: docRecord!.userId } }))!.password
+
+    await patchHandler(createApiEvent({
+      method: 'PATCH',
+      url: `/api/admin/doctors/${created.id}`,
+      body: { password: 'NewSecretPass123!' },
+      context: { ...adminContext(staffId), params: { id: created.id } } as never,
+    }) as never)
+
+    const after = (await prisma.user.findUnique({ where: { id: docRecord!.userId } }))!.password
+    expect(after).not.toBe(before)
+    expect(after).not.toContain('NewSecretPass123!')
+    expect(await comparePassword('NewSecretPass123!', after)).toBe(true)
+
+    await expect(patchHandler(createApiEvent({
+      method: 'PATCH',
+      url: `/api/admin/doctors/${created.id}`,
+      body: { password: 'short' },
+      context: { ...adminContext(staffId), params: { id: created.id } } as never,
+    }) as never)).rejects.toMatchObject({ statusCode: 400 })
   })
 })
 
