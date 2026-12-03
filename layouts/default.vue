@@ -76,7 +76,7 @@ async function handleLogout() {
 
     <!-- Top Navigation Bar: Light mode white/95 with dark text; Dark mode dark with white text -->
     <header class="animate-navbar-slide-down sticky top-0 z-50 h-20 border-b border-black/[0.08] dark:border-white/[0.08] bg-white/95 dark:bg-[#111116]/95 backdrop-blur-xl transition-colors duration-200">
-      <div class="mx-auto flex h-20 w-full max-w-[96rem] items-center justify-between gap-4 px-4 sm:px-6 lg:px-10">
+      <div class="mx-auto flex h-20 w-full max-w-7xl min-[1400px]:max-w-[96rem] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8 min-[1400px]:px-10">
         <!-- Logo -->
         <NuxtLink to="/" class="flex shrink-0 items-center gap-3" :aria-label="t('nav.homeAria')">
           <img
@@ -98,12 +98,12 @@ async function handleLogout() {
         </NuxtLink>
 
         <!-- Desktop Menu -->
-        <nav class="hidden items-center gap-2 xl:gap-3 lg:flex" :aria-label="t('nav.main')">
+        <nav class="hidden items-center gap-1 xl:gap-2 min-[1400px]:gap-3 lg:flex" :aria-label="t('nav.main')">
           <NuxtLink
             v-for="link in homeNavItems"
             :key="link.href"
             :to="`/${link.href}`"
-            class="rounded-full px-4 py-2 text-base font-medium text-[#1a1a2e] dark:text-white/80 transition-colors duration-150 hover:text-primary"
+            class="rounded-full px-3.5 py-1.5 text-sm min-[1400px]:px-4 min-[1400px]:py-2 min-[1400px]:text-base font-medium text-[#1a1a2e] dark:text-white/80 transition-colors duration-150 hover:text-primary"
             :class="link.href === '#hero' ? 'font-semibold text-primary dark:text-primary' : ''"
           >
             {{ pick(link.label) }}
