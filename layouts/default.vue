@@ -98,7 +98,7 @@ async function handleLogout() {
         </NuxtLink>
 
         <!-- Desktop Menu -->
-        <nav class="hidden items-center gap-1 xl:gap-2 min-[1400px]:gap-3 lg:flex" :aria-label="t('nav.main')">
+        <nav class="hidden items-center gap-1 xl:gap-2 min-[1400px]:gap-3 xl:flex" :aria-label="t('nav.main')">
           <NuxtLink
             v-for="link in homeNavItems"
             :key="link.href"
@@ -111,7 +111,7 @@ async function handleLogout() {
         </nav>
 
         <!-- Actions -->
-        <div class="hidden items-center gap-3 lg:flex">
+        <div class="hidden items-center gap-3 xl:flex">
           <LocaleToggle size="sm" />
           <ThemeToggle size="sm" />
           <template v-if="isLoggedIn">
@@ -141,7 +141,7 @@ async function handleLogout() {
         </div>
 
         <!-- Mobile Controls -->
-        <div class="flex items-center gap-2 lg:hidden">
+        <div class="flex items-center gap-2 xl:hidden">
           <LocaleToggle size="sm" />
           <ThemeToggle size="sm" />
           <Button
@@ -176,7 +176,7 @@ async function handleLogout() {
         <nav
           v-if="mobileMenuOpen"
           id="mobile-nav"
-          class="flex flex-col border-t border-black/[0.08] dark:border-border/40 bg-white/95 dark:bg-background/95 px-5 py-5 backdrop-blur-xl lg:hidden"
+          class="flex flex-col border-t border-black/[0.08] dark:border-border/40 bg-white/95 dark:bg-background/95 px-5 py-5 backdrop-blur-xl xl:hidden"
           :aria-label="t('nav.mobile')"
         >
           <NuxtLink
