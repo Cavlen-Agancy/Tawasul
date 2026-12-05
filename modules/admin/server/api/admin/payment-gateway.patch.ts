@@ -3,6 +3,7 @@ import { prisma } from '~/server/utils/prisma'
 import { requireAdmin } from '~/server/utils/auth'
 import { paymentGatewayPatchSchema, validationMessage } from '~/server/utils/validation'
 import { encryptSecret, decryptSecret } from '~/server/utils/secret-box'
+import { recordAudit } from '~/server/utils/audit'
 import { getPaymentGatewayStatus, type PaymentMode, type PaymentProvider } from '~/server/utils/payment-config'
 
 export default defineEventHandler(async (event) => {
@@ -76,6 +77,8 @@ export default defineEventHandler(async (event) => {
       },
     })
   }
+
+  await recordAudit(event, { action: 'PAYMENT_GATEWAY_UPDATE', resource: 'PAYMENT_GATEWAY', details: { provider, mode, changed, keysCleared: Boolean(input.clearSecrets) } })
 
   return getPaymentGatewayStatus()
 })

@@ -1,6 +1,7 @@
 import { defineEventHandler, getRouterParam, createError } from 'h3'
 import { prisma } from '~/server/utils/prisma'
 import { requirePermission } from '~/server/utils/permissions'
+import { recordAudit } from '~/server/utils/audit'
 
 export default defineEventHandler(async (event) => {
   await requirePermission(event, 'STAFF', 'DELETE')
@@ -21,6 +22,8 @@ export default defineEventHandler(async (event) => {
   }
 
   await prisma.user.update({ where: { id }, data: { isActive: false } })
+
+  await recordAudit(event, { action: 'STAFF_DEACTIVATE', resource: 'STAFF', resourceId: id, targetUserId: id })
 
   return { success: true }
 })

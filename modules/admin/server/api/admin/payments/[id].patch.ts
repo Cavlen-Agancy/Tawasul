@@ -7,6 +7,7 @@ import {
   bookingConfirmationTemplate,
   bookingCancellationTemplate,
 } from '~/server/utils/email'
+import { recordAudit } from '~/server/utils/audit'
 import { formatBookingDateLabel } from '~/server/utils/availability'
 import { findDoctorConflict } from '~/server/utils/admin-booking-ops'
 
@@ -139,6 +140,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const updated = await prisma.payment.findUnique({ where: { id } })
+  await recordAudit(event, { action: `PAYMENT_${action.toUpperCase().replace('-', '_')}`, resource: 'PAYMENT', resourceId: id, targetUserId: booking.userId, details: { from: payment.status, to: updated?.status ?? null, bookingId: booking.id } })
 
   return {
     payment: { id, status: updated?.status ?? payment.status },

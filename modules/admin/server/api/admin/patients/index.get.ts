@@ -1,6 +1,7 @@
 import { defineEventHandler, getQuery } from 'h3'
 import { prisma } from '~/server/utils/prisma'
 import { requirePermission } from '~/server/utils/permissions'
+import { recordAudit } from '~/server/utils/audit'
 import { formatDateUTC } from '~/server/utils/availability'
 
 export default defineEventHandler(async (event) => {
@@ -8,6 +9,7 @@ export default defineEventHandler(async (event) => {
 
   const query = getQuery(event)
   const search = typeof query.search === 'string' ? query.search.trim() : ''
+  await recordAudit(event, { action: 'PATIENT_LIST', resource: 'PATIENT', details: { searched: Boolean(search) } })
 
   const patients = await prisma.user.findMany({
     where: {

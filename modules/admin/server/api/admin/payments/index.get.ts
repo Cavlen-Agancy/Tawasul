@@ -2,12 +2,14 @@ import { defineEventHandler, getQuery } from 'h3'
 import type { PaymentStatus, Prisma } from '@prisma/client'
 import { prisma } from '~/server/utils/prisma'
 import { requirePermission } from '~/server/utils/permissions'
+import { recordAudit } from '~/server/utils/audit'
 import { formatDateUTC } from '~/server/utils/availability'
 
 export default defineEventHandler(async (event) => {
   await requirePermission(event, 'PAYMENTS', 'READ')
 
   const query = getQuery(event)
+  await recordAudit(event, { action: 'PAYMENTS_LIST', resource: 'PAYMENT', details: { status: query.status ? String(query.status) : null } })
   const where: Prisma.PaymentWhereInput = {}
 
   if (query.start || query.end) {

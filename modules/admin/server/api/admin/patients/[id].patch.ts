@@ -2,6 +2,7 @@ import { defineEventHandler, getRouterParam, readBody, createError } from 'h3'
 import { z } from 'zod'
 import { prisma } from '~/server/utils/prisma'
 import { requirePermission } from '~/server/utils/permissions'
+import { recordAudit } from '~/server/utils/audit'
 import { validationMessage } from '~/server/utils/validation'
 
 const schema = z.object({
@@ -45,6 +46,8 @@ export default defineEventHandler(async (event) => {
       createdAt: true,
     },
   })
+
+  await recordAudit(event, { action: 'PATIENT_UPDATE', resource: 'PATIENT', resourceId: id, targetUserId: id, details: { fields: Object.keys(updateData) } })
 
   return { patient: updated }
 })

@@ -274,6 +274,28 @@ enum SessionJoinMode {
   TEST
 }
 
+/// Who read or changed sensitive records. No foreign keys on purpose: entries
+/// must survive the deletion of the actor or the subject.
+model AuditLog {
+  id           String   @id @default(cuid())
+  createdAt    DateTime @default(now())
+  actorId      String?
+  actorEmail   String?
+  actorType    String?
+  action       String
+  resource     String
+  resourceId   String?
+  targetUserId String?
+  details      Json?
+  ip           String?
+
+  @@index([createdAt])
+  @@index([resource, resourceId])
+  @@index([actorId])
+  @@index([targetUserId])
+  @@map("audit_logs")
+}
+
 enum Resource {
   APPOINTMENTS
   PATIENTS

@@ -2,6 +2,7 @@ import { defineEventHandler, readBody, getRouterParam, createError } from 'h3'
 import { prisma } from '~/server/utils/prisma'
 import { requirePermission } from '~/server/utils/permissions'
 import { requireAdmin } from '~/server/utils/auth'
+import { recordAudit } from '~/server/utils/audit'
 import { staffPatchSchema, validationMessage } from '~/server/utils/validation'
 
 const VALID_RESOURCES = new Set(['APPOINTMENTS', 'PATIENTS', 'DOCTORS', 'PAYMENTS', 'SETTINGS', 'STAFF'])
@@ -58,6 +59,10 @@ export default defineEventHandler(async (event) => {
     },
   })
 
+  const before = permissions
+    ? await prisma.permission.findMany({ where: { userId: id }, select: { resource: true, action: true } })
+    : null
+
   if (permissions) {
     await prisma.$transaction([
       prisma.permission.deleteMany({ where: { userId: id } }),
@@ -70,6 +75,14 @@ export default defineEventHandler(async (event) => {
       }),
     ])
   }
+
+  await recordAudit(event, {
+    action: permissions ? 'STAFF_PERMISSIONS_CHANGE' : 'STAFF_UPDATE',
+    resource: 'STAFF',
+    resourceId: id,
+    targetUserId: id,
+    details: { fields: [name !== undefined && 'name', phone !== undefined && 'phone', isActive !== undefined && 'isActive', permissions && 'permissions'].filter(Boolean), permissionsBefore: before, permissionsAfter: permissions ?? null },
+  })
 
   const updated = await prisma.user.findUnique({
     where: { id },

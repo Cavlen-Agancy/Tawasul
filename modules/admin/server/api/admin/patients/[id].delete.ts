@@ -1,6 +1,7 @@
 import { defineEventHandler, getRouterParam, createError } from 'h3'
 import { prisma } from '~/server/utils/prisma'
 import { requirePermission } from '~/server/utils/permissions'
+import { recordAudit } from '~/server/utils/audit'
 
 /**
  * Deletes a patient account (admin, or staff holding PATIENTS:DELETE).
@@ -32,6 +33,8 @@ export default defineEventHandler(async (event) => {
     data: { isActive: false },
     select: { id: true },
   })
+
+  await recordAudit(event, { action: 'PATIENT_DEACTIVATE', resource: 'PATIENT', resourceId: id, targetUserId: id })
 
   return { success: true, id: deleted.id, deletedAt: new Date().toISOString() }
 })

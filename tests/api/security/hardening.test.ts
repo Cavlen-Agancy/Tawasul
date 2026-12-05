@@ -343,3 +343,37 @@ describe('item 11: cancellation copy tells the truth about refunds', () => {
     expect(bookingCancellationTemplate('Sam', 'Dr X', '2030-01-01', '10:00 – 11:00')).not.toContain('refund')
   })
 })
+
+describe('item 5: audit log', () => {
+  it('viewing a patient writes a PATIENT_VIEW row with actor and target; /api/admin/audit-log is ADMIN only', async () => {
+    const { default: patientGet } = await import('~/modules/admin/server/api/admin/patients/[id].get')
+    const { default: auditLogGet } = await import('~/modules/admin/server/api/admin/audit-log.get')
+    const patient = await mk()
+    const admin = await mk({ accountType: 'ADMIN' })
+    const staff = await mk({ accountType: 'STAFF', permissions: [{ resource: 'PATIENTS', action: 'READ' }] })
+
+    await patientGet(createApiEvent({ method: 'GET', url: '/x', context: { params: { id: patient.id }, ...ctx(admin, 'ADMIN') } }))
+
+    const row = await prisma.auditLog.findFirst({ where: { action: 'PATIENT_VIEW', resourceId: patient.id }, orderBy: { createdAt: 'desc' } })
+    expect(row).toBeTruthy()
+    expect(row?.actorId).toBe(admin.id)
+    expect(row?.actorEmail).toBe(admin.email)
+    expect(row?.targetUserId).toBe(patient.id)
+    expect(row?.resource).toBe('PATIENT')
+
+    await expect(auditLogGet(createApiEvent({ method: 'GET', url: '/a', context: ctx(staff) }))).rejects.toMatchObject({ statusCode: 403 })
+    const res = await auditLogGet(createApiEvent({ method: 'GET', url: '/a', query: { resource: 'PATIENT', targetUserId: patient.id }, context: ctx(admin, 'ADMIN') })) as { entries: Array<{ id: string }> }
+    expect(res.entries.some((e) => e.id === row!.id)).toBe(true)
+  })
+
+  it('changing staff permissions writes STAFF_PERMISSIONS_CHANGE with before and after, never secrets', async () => {
+    const admin = await mk({ accountType: 'ADMIN' })
+    const target = await mk({ accountType: 'STAFF' })
+    await staffPatch(createApiEvent({ method: 'PATCH', url: '/s', body: { permissions: [{ resource: 'PAYMENTS', action: 'READ' }] }, context: { params: { id: target.id }, ...ctx(admin, 'ADMIN') } }))
+    const row = await prisma.auditLog.findFirst({ where: { action: 'STAFF_PERMISSIONS_CHANGE', targetUserId: target.id }, orderBy: { createdAt: 'desc' } })
+    expect(row).toBeTruthy()
+    expect(row?.actorId).toBe(admin.id)
+    const details = row?.details as { permissionsAfter?: Array<{ resource: string }> }
+    expect(details.permissionsAfter).toEqual([{ resource: 'PAYMENTS', action: 'READ' }])
+  })
+})

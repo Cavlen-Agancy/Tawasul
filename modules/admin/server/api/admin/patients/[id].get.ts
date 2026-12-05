@@ -1,6 +1,7 @@
 import { defineEventHandler, getRouterParam, createError } from 'h3'
 import { prisma } from '~/server/utils/prisma'
 import { requirePermission } from '~/server/utils/permissions'
+import { recordAudit } from '~/server/utils/audit'
 import { formatDateUTC } from '~/server/utils/availability'
 
 export default defineEventHandler(async (event) => {
@@ -53,6 +54,12 @@ export default defineEventHandler(async (event) => {
     },
     orderBy: { createdAt: 'desc' },
   })
+
+  await recordAudit(event, { action: 'PATIENT_VIEW', resource: 'PATIENT', resourceId: patient.id, targetUserId: patient.id })
+  const noteCount = patient.bookings.reduce((n, b) => n + b.doctorNotes.length, 0)
+  if (noteCount > 0) {
+    await recordAudit(event, { action: 'SESSION_NOTES_VIEW', resource: 'SESSION_NOTE', resourceId: patient.id, targetUserId: patient.id, details: { noteCount } })
+  }
 
   return {
     id: patient.id,

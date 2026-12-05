@@ -4,6 +4,7 @@ import { prisma } from '~/server/utils/prisma'
 import { requirePermission } from '~/server/utils/permissions'
 import { hashPassword, generateToken, hashResetToken, requireAdmin } from '~/server/utils/auth'
 import { staffCreateSchema, validationMessage } from '~/server/utils/validation'
+import { recordAudit } from '~/server/utils/audit'
 import { sendEmail, staffInviteTemplate } from '~/server/utils/email'
 
 const VALID_RESOURCES = new Set(['APPOINTMENTS', 'PATIENTS', 'DOCTORS', 'PAYMENTS', 'SETTINGS', 'STAFF'])
@@ -60,6 +61,8 @@ export default defineEventHandler(async (event) => {
     },
     include: { permissions: { select: { resource: true, action: true } } },
   })
+
+  await recordAudit(event, { action: 'STAFF_CREATE', resource: 'STAFF', resourceId: user.id, targetUserId: user.id, details: { permissions: user.permissions } })
 
   const appUrl = process.env.APP_URL || 'http://localhost:3000'
 

@@ -2,6 +2,7 @@ import { defineEventHandler, getRouterParam, createError } from 'h3'
 import { prisma } from '~/server/utils/prisma'
 import { requirePermission } from '~/server/utils/permissions'
 import { sendEmail, bookingCancellationTemplate } from '~/server/utils/email'
+import { recordAudit } from '~/server/utils/audit'
 import { formatDateUTC } from '~/server/utils/availability'
 
 export default defineEventHandler(async (event) => {
@@ -43,6 +44,8 @@ export default defineEventHandler(async (event) => {
       data: { status: 'FAILED' },
     }),
   ])
+
+  await recordAudit(event, { action: 'BOOKING_CANCEL', resource: 'PAYMENT', resourceId: booking.payment?.id ?? null, targetUserId: booking.userId, details: { bookingId: id, paymentsMarkedRefunded: refunded.count, paymentsVoided: voided.count } })
 
   try {
     await sendEmail({
