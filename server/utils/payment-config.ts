@@ -1,5 +1,6 @@
 import { prisma } from './prisma'
 import { getServerRuntimeConfig } from './runtime'
+import { decryptSecret } from './secret-box'
 
 export type PaymentProvider = 'paymob' | 'stripe'
 export type PaymentMode = 'TEST' | 'LIVE'
@@ -52,8 +53,13 @@ export async function getActivePaymentConfig(): Promise<ActivePaymentConfig> {
     },
   }).catch(() => null)
 
-  if (isDatabaseConfigComplete(settings)) {
-    const db = settings as DbShape
+  // Keys are stored encrypted; legacy plaintext values are read as they are.
+  const decrypted = settings
+    ? { ...settings, paymentGatewayKey: decryptSecret(settings.paymentGatewayKey), paymentGatewaySecret: decryptSecret(settings.paymentGatewaySecret) }
+    : null
+
+  if (isDatabaseConfigComplete(decrypted)) {
+    const db = decrypted as DbShape
     return {
       provider: db.paymentGateway as PaymentProvider,
       mode: db.paymentGatewayMode as PaymentMode,

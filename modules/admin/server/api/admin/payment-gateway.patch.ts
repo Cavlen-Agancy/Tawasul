@@ -2,6 +2,7 @@ import { defineEventHandler, readBody, createError } from 'h3'
 import { prisma } from '~/server/utils/prisma'
 import { requireAdmin } from '~/server/utils/auth'
 import { paymentGatewayPatchSchema, validationMessage } from '~/server/utils/validation'
+import { encryptSecret, decryptSecret } from '~/server/utils/secret-box'
 import { getPaymentGatewayStatus, type PaymentMode, type PaymentProvider } from '~/server/utils/payment-config'
 
 export default defineEventHandler(async (event) => {
@@ -34,8 +35,8 @@ export default defineEventHandler(async (event) => {
   const keep = (value: string | undefined, existing: string | undefined) => (value && value.length > 0 ? value : existing ?? '')
   const provider = (input.provider ?? current?.paymentGateway ?? 'paymob') as PaymentProvider
   const mode = (input.mode ?? current?.paymentGatewayMode ?? 'TEST') as PaymentMode
-  const apiKey = input.clearSecrets ? '' : keep(input.apiKey, current?.paymentGatewayKey)
-  const webhookSecret = input.clearSecrets ? '' : keep(input.webhookSecret, current?.paymentGatewaySecret)
+  const apiKey = input.clearSecrets ? '' : keep(input.apiKey, decryptSecret(current?.paymentGatewayKey))
+  const webhookSecret = input.clearSecrets ? '' : keep(input.webhookSecret, decryptSecret(current?.paymentGatewaySecret))
   const integrationId = input.clearSecrets ? '' : keep(input.integrationId, current?.paymentIntegrationId)
 
   if (!apiKey || !webhookSecret || (provider === 'paymob' && !integrationId)) {
@@ -58,8 +59,8 @@ export default defineEventHandler(async (event) => {
 
   const changed = provider !== current?.paymentGateway
     || mode !== current?.paymentGatewayMode
-    || apiKey !== current?.paymentGatewayKey
-    || webhookSecret !== current?.paymentGatewaySecret
+    || apiKey !== decryptSecret(current?.paymentGatewayKey)
+    || webhookSecret !== decryptSecret(current?.paymentGatewaySecret)
     || integrationId !== current?.paymentIntegrationId
 
   if (changed) {
@@ -68,8 +69,8 @@ export default defineEventHandler(async (event) => {
       data: {
         paymentGateway: provider,
         paymentGatewayMode: mode,
-        paymentGatewayKey: apiKey,
-        paymentGatewaySecret: webhookSecret,
+        paymentGatewayKey: encryptSecret(apiKey),
+        paymentGatewaySecret: encryptSecret(webhookSecret),
         paymentIntegrationId: integrationId,
         paymentConfigVersion: { increment: 1 },
       },
