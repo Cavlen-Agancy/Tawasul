@@ -1,0 +1,76 @@
+name: Backup
+
+# Daily backup of Postgres and the uploads volume. The dump is also copied
+# back to the runner and kept as a workflow artifact (off-server copy,
+# 30-day retention). Artifacts contain production data; the repo is private.
+on:
+  schedule:
+    - cron: '0 1 * * *' # 03:00 Africa/Cairo
+  workflow_dispatch:
+
+permissions: none
+
+concurrency:
+  group: backup-tawasul
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Set up SSH
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+          {
+            echo "SSH_HOST=$SSH_HOST"
+            echo "SSH_USER=$SSH_USER"
+          } >> "$GITHUB_ENV"
+
+      - name: Run backup on server
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "$SSH_USER@$SSH_HOST" \
+            'bash /opt/apps/projects/tawasul/scripts/backup.sh'
+
+      - name: Copy backups to runner
+        run: |
+          set -euo pipefail
+          SSH="ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes"
+          SCP="scp -i ~/.ssh/deploy_key -o IdentitiesOnly=yes"
+          DB_FILE=$($SSH "$SSH_USER@$SSH_HOST" 'ls -t /opt/apps/projects/tawasul/backups/db-*.sql.gz | head -1')
+          $SCP "$SSH_USER@$SSH_HOST:$DB_FILE" ./db-backup.sql.gz
+          UPLOADS_FILE=$($SSH "$SSH_USER@$SSH_HOST" 'ls -t /opt/apps/projects/tawasul/backups/uploads-*.tar.gz | head -1')
+          SIZE=$($SSH "$SSH_USER@$SSH_HOST" "stat -c %s '$UPLOADS_FILE'")
+          if [ "$SIZE" -lt 900000000 ]; then
+            $SCP "$SSH_USER@$SSH_HOST:$UPLOADS_FILE" ./uploads-backup.tar.gz
+            echo "uploads_copied=true" >> "$GITHUB_ENV"
+          else
+            echo "Uploads backup is $SIZE bytes; too large for an artifact, kept on server only."
+            echo "uploads_copied=false" >> "$GITHUB_ENV"
+          fi
+
+      - name: Keep database backup as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: db-backup-${{ github.run_id }}
+          path: db-backup.sql.gz
+          retention-days: 30
+
+      - name: Keep uploads backup as artifact
+        if: env.uploads_copied == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: uploads-backup-${{ github.run_id }}
+          path: uploads-backup.tar.gz
+          retention-days: 30
