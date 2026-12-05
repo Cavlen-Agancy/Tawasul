@@ -11,6 +11,13 @@ const IMAGE_EXT: Record<string, string> = {
   'image/webp': 'webp',
 }
 
+function matchesImageSignature(data: Buffer, type: string): boolean {
+  if (type === 'image/jpeg') return data.length > 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff
+  if (type === 'image/png') return data.length > 8 && data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+  if (type === 'image/webp') return data.length > 12 && data.subarray(0, 4).toString('latin1') === 'RIFF' && data.subarray(8, 12).toString('latin1') === 'WEBP'
+  return false
+}
+
 export default defineEventHandler(async (event) => {
   const auth = requireAuth(event, ['PATIENT'])
 
@@ -32,6 +39,11 @@ export default defineEventHandler(async (event) => {
   const maxSize = parseInt(process.env.UPLOAD_MAX_SIZE || '2097152', 10)
   if (file.data.length > maxSize) {
     throw createError({ statusCode: 400, message: 'File size exceeds maximum limit' })
+  }
+
+  // The browser-sent type is not trusted: the file bytes must really be that image.
+  if (!matchesImageSignature(file.data, type)) {
+    throw createError({ statusCode: 400, message: 'Only image files are allowed' })
   }
 
   const uploadDir = process.env.UPLOAD_PATH || './uploads'

@@ -56,7 +56,7 @@ describe('POST /api/patient/profile/photo', () => {
     toDelete.push(patient.id)
 
     const event = makeMultipartEvent(patient, [
-      { name: 'file', filename: 'avatar.jpg', type: 'image/jpeg', data: Buffer.from('fakejpegdata') },
+      { name: 'file', filename: 'avatar.jpg', type: 'image/jpeg', data: Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('fakejpegdata')]) },
     ])
     const res = await handler(event) as { photoUrl: string }
     expect(res.photoUrl).toMatch(/^\/patients\//)
@@ -70,6 +70,30 @@ describe('POST /api/patient/profile/photo', () => {
       { name: 'file', filename: 'doc.pdf', type: 'application/pdf', data: Buffer.from('%PDF-1.4') },
     ])
     await expect(handler(event)).rejects.toMatchObject({ statusCode: 400, message: 'Only image files are allowed' })
+  })
+
+  it('rejects a file whose bytes are not the claimed image type', async () => {
+    const patient = await createPatient({ email: `photo-fake-${Date.now()}@test.com` })
+    toDelete.push(patient.id)
+    for (const [type, data] of [
+      ['image/jpeg', Buffer.from('<?php echo 1; ?>')],
+      ['image/png', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8, 9])],
+      ['image/webp', Buffer.from('RIFFxxxxWAVEfmt ')],
+    ] as const) {
+      const event = makeMultipartEvent(patient, [{ name: 'file', filename: 'x.img', type, data }])
+      await expect(handler(event)).rejects.toMatchObject({ statusCode: 400, message: 'Only image files are allowed' })
+    }
+  })
+
+  it('accepts real png and webp signatures', async () => {
+    const patient = await createPatient({ email: `photo-sig-${Date.now()}@test.com` })
+    toDelete.push(patient.id)
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('rest')])
+    const webp = Buffer.concat([Buffer.from('RIFF'), Buffer.from([1, 0, 0, 0]), Buffer.from('WEBPVP8 ')])
+    for (const [type, data] of [['image/png', png], ['image/webp', webp]] as const) {
+      const res = await handler(makeMultipartEvent(patient, [{ name: 'file', filename: 'x', type, data }])) as { photoUrl: string }
+      expect(res.photoUrl).toMatch(/^\/patients\//)
+    }
   })
 
   it('rejects a file that is too large', async () => {
