@@ -115,7 +115,7 @@ describe('PATCH /api/admin/bookings/:id/cancel', () => {
     }
   })
 
-  it('refunds SUCCESS payment, but leaves PENDING and FAILED payments unchanged', async () => {
+  it('refunds SUCCESS payment, voids a PENDING hold (FAILED) and leaves FAILED unchanged', async () => {
     const staffId = await staffWithDelete()
     const patient = await createTestUser({ emailVerified: true, email: `abm-pay-${Date.now()}-${Math.random()}@test.com` })
     toDeleteUsers.push(patient.id)
@@ -167,7 +167,8 @@ describe('PATCH /api/admin/bookings/:id/cancel', () => {
     }))
 
     const pendingPayAfter = await prisma.payment.findUnique({ where: { bookingId: pendingBooking.id } })
-    expect(pendingPayAfter?.status).toBe('PENDING')
+    // A cancelled booking must not keep a live gateway hold, so PENDING is voided to FAILED.
+    expect(pendingPayAfter?.status).toBe('FAILED')
 
     const failedPayAfter = await prisma.payment.findUnique({ where: { bookingId: failedBooking.id } })
     expect(failedPayAfter?.status).toBe('FAILED')

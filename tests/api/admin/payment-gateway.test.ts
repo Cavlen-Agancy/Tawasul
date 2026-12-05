@@ -78,10 +78,13 @@ describe('ADMIN-only payment gateway configuration', () => {
     expect(kept?.paymentGatewayKey).toBe('sk_test_fake_123456')
     expect(kept?.paymentGatewaySecret).toBe('whsec_fake_123456')
 
-    await patchHandler(createApiEvent({ method: 'PATCH', url: '/api/admin/payment-gateway', context: ctx(admin), body: { clearSecrets: true, apiKey: 'sk_test_new_123456', webhookSecret: 'whsec_new_123456' } }))
-    const cleared = await prisma.settings.findUnique({ where: { id: 'singleton' } })
-    expect(cleared?.paymentGatewayKey).toBe('')
-    expect(cleared?.paymentGatewaySecret).toBe('')
+    // clearSecrets wipes the stored keys, and a configuration without keys is refused
+    // (the gateway cannot be left half-configured), so nothing changes.
+    await expect(patchHandler(createApiEvent({ method: 'PATCH', url: '/api/admin/payment-gateway', context: ctx(admin), body: { clearSecrets: true, apiKey: 'sk_test_new_123456', webhookSecret: 'whsec_new_123456' } })))
+      .rejects.toMatchObject({ statusCode: 400, message: 'Provider credentials are incomplete' })
+    const still = await prisma.settings.findUnique({ where: { id: 'singleton' } })
+    expect(still?.paymentGatewayKey).toBe('sk_test_fake_123456')
+    expect(still?.paymentGatewaySecret).toBe('whsec_fake_123456')
   })
 
   it('rejects invalid provider, mode, extra fields and incomplete credentials', async () => {

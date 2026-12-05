@@ -223,7 +223,7 @@ describe('GET /api/meeting/lobby/:meetingId', () => {
         await handler(request(ended.bookingId, other))
         expect.unreachable('should have thrown')
       } catch (e) {
-        expectApiError(e, 403, 'Forbidden')
+        expectApiError(e, 403, 'You are not part of this meeting')
       }
     } finally {
       await prisma.settings.update({

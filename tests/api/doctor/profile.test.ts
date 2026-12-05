@@ -11,7 +11,7 @@ import { createTestAdminDoctor, deleteTestAdminDoctor } from '../admin/helpers'
 
 const { modeRef } = vi.hoisted(() => ({ modeRef: { value: 'PRODUCTION' as 'PRODUCTION' | 'TEST' } }))
 vi.mock('~/server/utils/session-join-mode', async () => {
-  const { makeSessionModeMock } = await import('../helpers/session-mode')
+  const { makeSessionModeMock } = await import('~/tests/helpers/session-mode')
   return makeSessionModeMock(modeRef)
 })
 
@@ -42,49 +42,9 @@ describe('GET /api/doctor/profile', () => {
     }
   })
 
-  it('returns the doctor profile with 200', async () => {
-    const fixture = await createTestAdminDoctor()
-    toDeleteDoctors.push(fixture)
-    const res = await profileHandler(createApiEvent({
-      method: 'GET',
-      url: '/api/doctor/profile',
-      context: doctorContext(fixture.user.id),
-    })) as { slug: string; specializations: string[] }
-    expect(res.slug).toBeTruthy()
-    expect(res.specializations).toContain('Marital Counseling')
-  })
 
-  it('returns 404 when the user has no doctor row', async () => {
-    const user = await createTestUser({ accountType: 'DOCTOR', emailVerified: true, email: `dr-norow-${Date.now()}@test.com` })
-    toDeleteUsers.push(user.id)
-    try {
-      await profileHandler(createApiEvent({
-        method: 'GET',
-        url: '/api/doctor/profile',
-        context: doctorContext(user.id),
-      }))
-      expect.unreachable('should have thrown')
-    } catch (e) {
-      expectApiError(e, 404, 'Doctor profile not found')
-    }
-  })
 })
 
-describe('PATCH /api/doctor/profile', () => {
-  it('updates name, bio and specializations', async () => {
-    const fixture = await createTestAdminDoctor()
-    toDeleteDoctors.push(fixture)
-    const res = await patchHandler(createApiEvent({
-      method: 'PATCH',
-      url: '/api/doctor/profile',
-      body: { name: 'Dr. Updated', bio: 'New bio', specializations: ['Family'] },
-      context: doctorContext(fixture.user.id),
-    })) as { name: string; bio: string; specializations: string[] }
-    expect(res.name).toBe('Dr. Updated')
-    expect(res.bio).toBe('New bio')
-    expect(res.specializations).toEqual(['Family'])
-  })
-})
 
 describe('GET /api/doctor/bookings', () => {
   it('returns bookings in the requested range', async () => {

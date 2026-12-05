@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { makeSessionModeMock } from '../helpers/session-mode'
+import { makeSessionModeMock } from '~/tests/helpers/session-mode'
 
 describe('session mode test mock', () => {
   it('preserves PRODUCTION and TEST window semantics without settings writes', async () => {

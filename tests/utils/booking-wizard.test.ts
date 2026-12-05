@@ -3,6 +3,10 @@ import { computed, ref, type Ref } from 'vue'
 import { useBooking } from '~/modules/booking/composables/useBooking'
 import type { PublicDoctor, Slot } from '~/modules/booking/composables/types'
 
+// The fixtures use fixed calendar dates, so pin "today" to keep them in the future.
+vi.useFakeTimers({ toFake: ['Date'] })
+vi.setSystemTime(new Date('2026-11-01T10:00:00Z'))
+
 const doctors: PublicDoctor[] = [
   { id: 'doc-1', name: 'Dr. One', photo: null, slug: 'one', bio: null, specializations: ['Therapy'] },
   { id: 'doc-2', name: 'Dr. Two', photo: null, slug: 'two', bio: null, specializations: ['Counseling'] },

@@ -8,7 +8,7 @@ import { prisma } from '~/server/utils/prisma'
 
 const { modeRef } = vi.hoisted(() => ({ modeRef: { value: 'PRODUCTION' as 'PRODUCTION' | 'TEST' } }))
 vi.mock('~/server/utils/session-join-mode', async () => {
-  const { makeSessionModeMock } = await import('../../helpers/session-mode')
+  const { makeSessionModeMock } = await import('~/tests/helpers/session-mode')
   return makeSessionModeMock(modeRef)
 })
 
