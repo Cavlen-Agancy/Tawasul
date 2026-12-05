@@ -34,7 +34,7 @@ export const patientCopyEn = {
       SUCCESS: 'Paid',
       PENDING: 'Pending',
       FAILED: 'Failed',
-      REFUNDED: 'Refunded',
+      REFUNDED: 'Cancelled (refund by team)',
     } as Record<string, string>,
     format: {
       ONLINE: 'Online',
@@ -102,7 +102,7 @@ export const patientCopyEn = {
     slotsError: 'Could not load available slots',
     cancelQuestion: 'Cancel this session?',
     cancelPolicy:
-      'Cancelling is free up to 24 hours before the session. Within 24 hours the session cannot be cancelled or refunded.',
+      'Cancelling is free up to 24 hours before the session. Within 24 hours the session cannot be cancelled or refunded. If you paid online, the amount is not returned automatically: the Tawasul team returns it to you manually.',
     cancelSummary: 'You are about to cancel:',
     cancelling: 'Cancelling…',
     cancelDone: 'Appointment cancelled',
@@ -123,8 +123,8 @@ export const patientCopyEn = {
     amount: 'Amount',
     status: 'Status',
     totalPaid: 'Total paid',
-    totalRefunded: 'Total refunded',
-    refundNote: 'Refunded amounts are returned to the original payment method within 5–14 business days.',
+    totalRefunded: 'Cancelled sessions (refund by team)',
+    refundNote: 'Refunds are not sent automatically. When a paid session is cancelled, the Tawasul team returns the amount to you manually. Contact us if you have not received it.',
     unassigned: 'Counselor to be assigned',
   },
   profile: {
@@ -342,7 +342,7 @@ export const patientCopyAr: PatientCopy = {
       SUCCESS: 'مدفوع',
       PENDING: 'قيد الانتظار',
       FAILED: 'فشل',
-      REFUNDED: 'مسترد',
+      REFUNDED: 'ملغي (استرداد يدوي)',
     } as Record<string, string>,
     format: {
       ONLINE: 'أونلاين',
@@ -410,7 +410,7 @@ export const patientCopyAr: PatientCopy = {
     slotsError: 'تعذر تحميل الأوقات المتاحة',
     cancelQuestion: 'هل تريد إلغاء هذه الجلسة؟',
     cancelPolicy:
-      'الإلغاء مجاني حتى ٢٤ ساعة قبل الجلسة. خلال الـ٢٤ ساعة الأخيرة لا يمكن الإلغاء أو الاسترداد.',
+      'الإلغاء مجاني حتى ٢٤ ساعة قبل الجلسة. خلال الـ٢٤ ساعة الأخيرة لا يمكن الإلغاء أو الاسترداد. لو دفعت أونلاين، المبلغ مش بيرجع تلقائيًا: فريق تواصل بيرجعهولك يدويًا.',
     cancelSummary: 'أنت على وشك إلغاء:',
     cancelling: 'جارٍ الإلغاء…',
     cancelDone: 'تم إلغاء الموعد',
@@ -431,8 +431,8 @@ export const patientCopyAr: PatientCopy = {
     amount: 'المبلغ',
     status: 'الحالة',
     totalPaid: 'إجمالي المدفوع',
-    totalRefunded: 'إجمالي المسترد',
-    refundNote: 'المبالغ المستردة تعود إلى وسيلة الدفع الأصلية خلال ٥ إلى ١٤ يوم عمل.',
+    totalRefunded: 'جلسات ملغية (استرداد يدوي)',
+    refundNote: 'الاسترداد مش بيتم تلقائيًا. لما جلسة مدفوعة بتتلغي، فريق تواصل بيرجعلك المبلغ يدويًا. تواصل معانا لو لسه ما وصلكش.',
     unassigned: 'سيتم تعيين المستشار',
   },
   profile: {

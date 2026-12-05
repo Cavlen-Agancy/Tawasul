@@ -53,6 +53,7 @@ export default defineEventHandler(async (event) => {
         booking.doctor?.user?.name ?? '',
         formatDateUTC(booking.date),
         `${booking.startTime} – ${booking.endTime}`,
+        refunded.count > 0,
       ),
     })
   } catch (error) {
@@ -62,6 +63,9 @@ export default defineEventHandler(async (event) => {
   return {
     message: 'Booking cancelled successfully',
     paymentsRefunded: refunded.count,
+    ...(refunded.count > 0
+      ? { refundNote: 'The payment is marked as refunded but no money was returned automatically. Return it manually (gateway dashboard or directly to the patient).' }
+      : {}),
     paymentsVoided: voided.count,
   }
 })

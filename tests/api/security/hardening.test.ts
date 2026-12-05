@@ -333,3 +333,13 @@ describe('item 10: pending booking cap', () => {
     }
   })
 })
+
+describe('item 11: cancellation copy tells the truth about refunds', () => {
+  it('email mentions manual return only when a payment was captured', async () => {
+    const { bookingCancellationTemplate } = await import('~/server/utils/email')
+    const withNote = bookingCancellationTemplate('Sam', 'Dr X', '2030-01-01', '10:00 – 11:00', true)
+    expect(withNote).toContain('refunds are not sent automatically')
+    expect(withNote).toContain('الاسترداد مش بيتم تلقائيًا')
+    expect(bookingCancellationTemplate('Sam', 'Dr X', '2030-01-01', '10:00 – 11:00')).not.toContain('refund')
+  })
+})

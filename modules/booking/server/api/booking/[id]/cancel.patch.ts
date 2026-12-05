@@ -51,7 +51,7 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  await prisma.$transaction([
+  const [, refunded] = await prisma.$transaction([
     prisma.booking.update({ where: { id }, data: { status: 'CANCELLED' } }),
     prisma.payment.updateMany({
       where: { bookingId: id, status: 'SUCCESS' },
@@ -68,13 +68,19 @@ export default defineEventHandler(async (event) => {
         booking.doctor?.user?.name ?? '',
         formatBookingDate(booking.date),
         `${booking.startTime} – ${booking.endTime}`,
+        refunded.count > 0,
       ),
     })
   } catch (error) {
     console.error('[booking/cancel] Cancellation email could not be sent:', error)
   }
 
-  return { message: 'Booking cancelled successfully' }
+  return {
+    message: 'Booking cancelled successfully',
+    ...(refunded.count > 0
+      ? { refundNote: 'The booking is cancelled. Your payment is not refunded automatically: the Tawasul team will return it to you manually. / الحجز اتلغى. المبلغ مش بيرجع تلقائيًا: فريق تواصل هيرجعهولك يدويًا.' }
+      : {}),
+  }
 })
 
 function formatBookingDate(date: Date): string {

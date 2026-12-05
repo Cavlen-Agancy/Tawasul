@@ -121,7 +121,7 @@ export function bookingReceivedTemplate(patientName: string, date: string, time:
 </td></tr>`)
 }
 
-export function bookingCancellationTemplate(patientName: string, doctorName: string, date: string, time: string): string {
+export function bookingCancellationTemplate(patientName: string, doctorName: string, date: string, time: string, paymentNote = false): string {
   return wrap(`<tr><td style="padding:24px 40px 8px 40px;">
   <h1 style="margin:0;font-size:22px;font-weight:600;color:${INK};">Hi ${patientName},</h1>
   <p style="margin:16px 0 0 0;font-size:16px;line-height:1.6;color:#4D4D4D;">Your session has been cancelled. Here are the details for reference:</p>
@@ -135,7 +135,11 @@ export function bookingCancellationTemplate(patientName: string, doctorName: str
 </td></tr>
 <tr><td style="padding:8px 40px 24px 40px;">
   <p style="margin:0;font-size:14px;line-height:1.5;color:#4D4D4D;">If this was unexpected, you can book a new session at any time from your dashboard.</p>
-</td></tr>`)
+</td></tr>${paymentNote ? `
+<tr><td style="padding:0 40px 24px 40px;">
+  <p style="margin:0;font-size:14px;line-height:1.5;color:#4D4D4D;"><strong>About your payment:</strong> refunds are not sent automatically. The Tawasul team will return the amount to you manually. Please contact us if you have not received it.</p>
+  <p dir="rtl" style="margin:12px 0 0 0;font-size:14px;line-height:1.7;color:#4D4D4D;"><strong>بخصوص مبلغ الجلسة:</strong> الاسترداد مش بيتم تلقائيًا. فريق تواصل هيرجعلك المبلغ يدويًا. تواصل معانا لو لسه ما وصلكش.</p>
+</td></tr>` : ''}`)
 }
 
 export function bookingRescheduledTemplate(patientName: string, doctorName: string, date: string, time: string): string {
