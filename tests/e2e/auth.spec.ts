@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { test, expect, type Page } from '@playwright/test'
 import { PrismaClient } from '@prisma/client'
 import bcrypt from 'bcryptjs'
@@ -135,7 +136,7 @@ test.describe('Reset Password Flow', () => {
         accountType: 'PATIENT',
         emailVerified: true,
         isActive: true,
-        passwordResetToken: token,
+        passwordResetToken: createHash('sha256').update(token).digest('hex'),
         passwordResetExpiry: new Date(Date.now() + 60 * 60 * 1000),
       },
     })

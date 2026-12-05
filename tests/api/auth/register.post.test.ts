@@ -60,7 +60,9 @@ describe('POST /api/auth/register', () => {
         await handler(event)
         throw new Error('expected an error')
       } catch (e) {
-        expectApiError(e, 400, 'Email already in use')
+        expect((e as { statusCode: number }).statusCode).toBe(400)
+        expect((e as Error).message).toContain('We could not create an account with these details')
+        expect((e as Error).message).not.toContain('already in use')
       }
     } finally {
       await deleteTestUser(user.id)

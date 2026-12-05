@@ -2,6 +2,11 @@ import { defineEventHandler, readBody, createError } from 'h3'
 import { prisma } from '~/server/utils/prisma'
 import { comparePassword, setAuthSessionCookie } from '~/server/utils/auth'
 import { loginSchema, validationMessage } from '~/server/utils/validation'
+import { clientIp, enforceRateLimit, rateLimitExceeded, rateLimitHit, rateLimitReset, tooManyRequests } from '~/server/utils/rate-limit'
+
+const LOGIN_WINDOW_MS = 15 * 60 * 1000
+const MAX_IP_ATTEMPTS = 30
+const MAX_EMAIL_FAILURES = 8
 
 function safeUser(user: {
   id: string
@@ -41,6 +46,14 @@ export default defineEventHandler(async (event) => {
   }
   const { email, password } = parsed.data
 
+  enforceRateLimit(`login:ip:${clientIp(event)}`, MAX_IP_ATTEMPTS, LOGIN_WINDOW_MS)
+  const emailKey = `login:email:${email.toLowerCase()}`
+  if (rateLimitExceeded(emailKey, MAX_EMAIL_FAILURES)) tooManyRequests()
+  const failLogin = (): never => {
+    rateLimitHit(emailKey, MAX_EMAIL_FAILURES, LOGIN_WINDOW_MS)
+    throw createError({ statusCode: 401, message: 'Invalid credentials' })
+  }
+
   const user = await prisma.user.findUnique({
     where: { email: email.toLowerCase() },
     include: {
@@ -51,13 +64,14 @@ export default defineEventHandler(async (event) => {
   })
 
   if (!user) {
-    throw createError({ statusCode: 401, message: 'Invalid credentials' })
+    return failLogin()
   }
 
   const valid = await comparePassword(password, user.password)
   if (!valid) {
-    throw createError({ statusCode: 401, message: 'Invalid credentials' })
+    return failLogin()
   }
+  rateLimitReset(emailKey)
 
   if (!user.isActive) {
     throw createError({ statusCode: 403, message: 'Your account has been deactivated' })
@@ -67,6 +81,7 @@ export default defineEventHandler(async (event) => {
     userId: user.id,
     email: user.email,
     accountType: user.accountType,
+    pv: user.passwordChangedAt ? user.passwordChangedAt.getTime() : 0,
   })
 
   return safeUser(user)

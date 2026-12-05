@@ -1,11 +1,13 @@
 import { defineEventHandler, readBody, createError } from 'h3'
 import { prisma } from '~/server/utils/prisma'
 import { requireAuth } from '~/server/utils/auth'
+import { enforceRateLimit } from '~/server/utils/rate-limit'
 import { initiatePaymentSchema } from '~/server/utils/validation'
 import { createPaymentSession } from '~/server/utils/payment'
 
 export default defineEventHandler(async (event) => {
   const auth = requireAuth(event, ['PATIENT'])
+  enforceRateLimit(`payment:user:${auth.userId}`, 20, 10 * 60 * 1000)
 
   const body = await readBody<unknown>(event).catch(() => undefined)
   const parsed = initiatePaymentSchema.safeParse(body)

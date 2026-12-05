@@ -1,10 +1,13 @@
 import { defineEventHandler, readBody, createError, setResponseStatus } from 'h3'
 import { prisma } from '~/server/utils/prisma'
 import { requireAuth } from '~/server/utils/auth'
+import { enforceRateLimit } from '~/server/utils/rate-limit'
 import { getAvailableSlots, parseDateUTC, timeToMinutes } from '~/server/utils/availability'
 import { createBookingSchema } from '~/server/utils/validation'
 import { sendEmail, bookingConfirmationTemplate } from '~/server/utils/email'
 import { bookingAmountCents, centsToMajorString } from '~/lib/doctor-pricing'
+
+const MAX_PENDING_HOLDS = 3
 
 /** Online holds are server-controlled; never accept a client-supplied duration. */
 function bookingHoldMinutes(): number {
@@ -15,6 +18,7 @@ function bookingHoldMinutes(): number {
 
 export default defineEventHandler(async (event) => {
   const auth = requireAuth(event, ['PATIENT'])
+  enforceRateLimit(`booking:user:${auth.userId}`, 15, 10 * 60 * 1000)
 
   const body = await readBody<unknown>(event).catch(() => undefined)
   const parsed = createBookingSchema.safeParse(body)
@@ -67,6 +71,19 @@ export default defineEventHandler(async (event) => {
         amount: replay.payment ? Number(replay.payment.amount) : 0,
         replayed: true,
       }
+    }
+
+    // A patient may hold only a few unpaid online bookings at once, so one
+    // account cannot lock up a doctor's calendar. Replays are handled above.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pending|${auth.userId}`}), 0)`
+    const activeHolds = await tx.booking.count({
+      where: { userId: auth.userId, status: 'PENDING', holdExpiresAt: { gt: new Date() } },
+    })
+    if (activeHolds >= MAX_PENDING_HOLDS) {
+      throw createError({
+        statusCode: 400,
+        message: 'You have too many unpaid bookings on hold. Please pay for or cancel one first. / عندك حجوزات كتير لسه مدفوعتش. ادفع واحد أو الغي واحد الأول.',
+      })
     }
 
     // Serialize only the same doctor/date/time, not the entire booking table.

@@ -1,9 +1,10 @@
 import { defineEventHandler, readBody, createError } from 'h3'
 import { prisma } from '~/server/utils/prisma'
-import { generateToken } from '~/server/utils/auth'
+import { generateToken, hashResetToken } from '~/server/utils/auth'
 import { sendEmail, passwordResetTemplate } from '~/server/utils/email'
 import { forgotPasswordSchema } from '~/server/utils/validation'
 import { getServerRuntimeConfig } from '~/server/utils/runtime'
+import { clientIp, enforceRateLimit, rateLimitHit } from '~/server/utils/rate-limit'
 
 const SUCCESS_MESSAGE = 'If this email exists, a reset link has been sent.'
 
@@ -14,6 +15,12 @@ export default defineEventHandler(async (event) => {
     return { message: SUCCESS_MESSAGE }
   }
   const { email } = parsed.data
+
+  enforceRateLimit(`forgot:ip:${clientIp(event)}`, 10, 60 * 60 * 1000)
+  // Per address: stay silent (same response) so the limit cannot be used to probe accounts.
+  if (!rateLimitHit(`forgot:email:${email.toLowerCase()}`, 3, 60 * 60 * 1000)) {
+    return { message: SUCCESS_MESSAGE }
+  }
 
   const user = await prisma.user.findUnique({ where: { email: email.toLowerCase() } })
   if (!user) {
@@ -26,7 +33,7 @@ export default defineEventHandler(async (event) => {
   await prisma.user.update({
     where: { id: user.id },
     data: {
-      passwordResetToken: resetToken,
+      passwordResetToken: hashResetToken(resetToken),
       passwordResetExpiry: expiresAt,
     },
   })

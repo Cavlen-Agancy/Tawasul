@@ -8,6 +8,8 @@ export interface AuthUser {
   userId: string
   email: string
   accountType: string
+  /** Password version: passwordChangedAt in ms, 0 if never changed. Old cookies lose access after a reset. */
+  pv?: number
 }
 
 export async function hashPassword(password: string): Promise<string> {
@@ -30,6 +32,11 @@ export function verifyJWT(token: string): AuthUser {
   const secret = getServerRuntimeConfig()?.jwtSecret ?? process.env.JWT_SECRET
   if (!secret) throw new Error('JWT_SECRET is not set')
   return jwt.verify(token, secret) as AuthUser
+}
+
+/** Reset tokens are stored as sha256 so a database read cannot be used to reset accounts. */
+export function hashResetToken(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex')
 }
 
 export function generateToken(): string {

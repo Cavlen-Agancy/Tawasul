@@ -1,7 +1,7 @@
 import { describe, expect, it, afterAll } from 'vitest'
 import { prisma } from '~/server/utils/prisma'
 import handler from '~/modules/auth/server/api/auth/reset-password.post'
-import { comparePassword } from '~/server/utils/auth'
+import { comparePassword, hashResetToken } from '~/server/utils/auth'
 import { createApiEvent, expectApiError, createTestUser, deleteTestUser } from '../helpers'
 
 describe('POST /api/auth/reset-password', () => {
@@ -16,7 +16,7 @@ describe('POST /api/auth/reset-password', () => {
       emailVerified: true,
       password: 'OldPass123!',
       email: `reset-ok-${Date.now()}@test.com`,
-      passwordResetToken: 'VALID_TOKEN',
+      passwordResetToken: hashResetToken('VALID_TOKEN'),
       passwordResetExpiry: new Date(Date.now() + 60 * 60 * 1000),
     })
     toDelete.push(user.id)
@@ -54,7 +54,7 @@ describe('POST /api/auth/reset-password', () => {
   it('rejects an expired token with 400', async () => {
     const user = await createTestUser({
       email: `reset-expired-${Date.now()}@test.com`,
-      passwordResetToken: 'EXPIRED_TOKEN',
+      passwordResetToken: hashResetToken('EXPIRED_TOKEN'),
       passwordResetExpiry: new Date(Date.now() - 10 * 1000),
     })
     toDelete.push(user.id)
@@ -76,7 +76,7 @@ describe('POST /api/auth/reset-password', () => {
   it('rejects a short new password with 400', async () => {
     const user = await createTestUser({
       email: `reset-short-${Date.now()}@test.com`,
-      passwordResetToken: 'VALID_TOKEN',
+      passwordResetToken: hashResetToken('VALID_TOKEN'),
       passwordResetExpiry: new Date(Date.now() + 60 * 60 * 1000),
     })
     toDelete.push(user.id)

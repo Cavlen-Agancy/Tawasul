@@ -38,11 +38,19 @@ export default async function authMiddleware(event: H3Event) {
   const account = await prisma.user
     .findUnique({
       where: { id: payload.userId },
-      select: { email: true, accountType: true, isActive: true },
+      select: { email: true, accountType: true, isActive: true, passwordChangedAt: true },
     })
     .catch(() => undefined)
 
   if (account === null || (account && !account.isActive)) {
+    deleteCookie(event, 'auth_token')
+    event.context.user = null
+    return
+  }
+
+  // A password reset invalidates sessions issued before it. Tokens without the
+  // claim count as version 0, so existing sessions work until their next reset.
+  if (account && (payload.pv ?? 0) !== (account.passwordChangedAt?.getTime() ?? 0)) {
     deleteCookie(event, 'auth_token')
     event.context.user = null
     return

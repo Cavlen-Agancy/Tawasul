@@ -1,7 +1,8 @@
 import { defineEventHandler, readBody, createError } from 'h3'
 import { prisma } from '~/server/utils/prisma'
-import { hashPassword } from '~/server/utils/auth'
+import { hashPassword, hashResetToken } from '~/server/utils/auth'
 import { resetPasswordSchema, validationMessage } from '~/server/utils/validation'
+import { clientIp, enforceRateLimit } from '~/server/utils/rate-limit'
 
 export default defineEventHandler(async (event) => {
   const body = await readBody<unknown>(event).catch(() => undefined)
@@ -11,7 +12,9 @@ export default defineEventHandler(async (event) => {
   }
   const { token, newPassword } = parsed.data
 
-  const user = await prisma.user.findFirst({ where: { passwordResetToken: token } })
+  enforceRateLimit(`reset:ip:${clientIp(event)}`, 20, 60 * 60 * 1000)
+
+  const user = await prisma.user.findFirst({ where: { passwordResetToken: hashResetToken(token) } })
   if (!user) {
     throw createError({ statusCode: 400, message: 'Invalid or expired link' })
   }
@@ -28,6 +31,7 @@ export default defineEventHandler(async (event) => {
       password: hashedPassword,
       passwordResetToken: null,
       passwordResetExpiry: null,
+      passwordChangedAt: new Date(),
     },
   })
 
