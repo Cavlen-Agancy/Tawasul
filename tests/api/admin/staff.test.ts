@@ -10,6 +10,11 @@ function staffContext(userId: string) {
   return { user: { userId, email: 'staff@test.com', accountType: 'STAFF' } }
 }
 
+// Handing out permissions is admin-only, so those calls run as ADMIN.
+function adminContext(userId: string) {
+  return { user: { userId, email: 'admin@test.com', accountType: 'ADMIN' } }
+}
+
 async function staffWithAll(): Promise<string> {
   const staff = await createTestUser({
     emailVerified: true,
@@ -42,7 +47,7 @@ describe('POST /api/admin/staff', () => {
         email,
         permissions: [{ resource: 'APPOINTMENTS', action: 'READ' }],
       },
-      context: staffContext(staffId),
+      context: adminContext(staffId),
     })) as { id: string; email: string; permissions: Array<{ resource: string }> }
     expect(res.email).toBe(email)
     expect(res.permissions).toHaveLength(1)
@@ -89,7 +94,7 @@ describe('PATCH /api/admin/staff/:id', () => {
       method: 'PATCH',
       url: `/api/admin/staff/${created.id}`,
       body: { permissions: [{ resource: 'PAYMENTS', action: 'READ' }, { resource: 'DOCTORS', action: 'READ' }] },
-      context: { params: { id: created.id }, ...staffContext(staffId) },
+      context: { params: { id: created.id }, ...adminContext(staffId) },
     })) as { permissions: Array<{ resource: string }> }
     expect(res.permissions).toHaveLength(2)
   })
@@ -139,7 +144,7 @@ describe('PATCH /api/admin/staff/:id', () => {
           email: seedEmail,
           permissions: [{ resource: 'STAFF', action: 'READ' }],
         },
-        context: staffContext(staffId),
+        context: adminContext(staffId),
       })) as { id: string }
       toDeleteUsers.push(created.id)
 
@@ -148,7 +153,7 @@ describe('PATCH /api/admin/staff/:id', () => {
           method: 'PATCH',
           url: `/api/admin/staff/${created.id}`,
           body: { permissions: [] },
-          context: { params: { id: created.id }, ...staffContext(staffId) },
+          context: { params: { id: created.id }, ...adminContext(staffId) },
         }))
         expect.unreachable('should have thrown')
       } catch (e) {

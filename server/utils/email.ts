@@ -170,6 +170,17 @@ export function doctorWelcomeTemplate(doctorName: string, email: string, tempora
 ${button(`${loginUrl}/login`, 'Log in to Tawasul Academy')}`)
 }
 
+export function staffInviteTemplate(name: string, setPasswordUrl: string): string {
+  return wrap(`<tr><td style="padding:24px 40px 8px 40px;">
+  <h1 style="margin:0;font-size:22px;font-weight:600;color:${INK};">Welcome, ${name}</h1>
+  <p style="margin:16px 0 0 0;font-size:16px;line-height:1.6;color:#4D4D4D;">Your Tawasul Academy account is ready. Click the button below to choose your password and log in.</p>
+</td></tr>
+${button(setPasswordUrl, 'Set my password')}
+<tr><td style="padding:0 40px 8px 40px;">
+  <p style="margin:0;font-size:14px;line-height:1.5;color:#888888;">This link expires in 24 hours. If it expires, use "Forgot password" on the login page.</p>
+</td></tr>`)
+}
+
 export function sessionReminderTemplate(recipientName: string, doctorOrPatientLabel: string, date: string, time: string): string {
   return wrap(`<tr><td style="padding:24px 40px 8px 40px;">
   <h1 style="margin:0;font-size:22px;font-weight:600;color:${INK};">Hi ${recipientName},</h1>

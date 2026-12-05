@@ -1,6 +1,7 @@
 import { defineEventHandler, readBody, getRouterParam, createError } from 'h3'
 import { prisma } from '~/server/utils/prisma'
 import { requirePermission } from '~/server/utils/permissions'
+import { requireAdmin } from '~/server/utils/auth'
 import { staffPatchSchema, validationMessage } from '~/server/utils/validation'
 
 const VALID_RESOURCES = new Set(['APPOINTMENTS', 'PATIENTS', 'DOCTORS', 'PAYMENTS', 'SETTINGS', 'STAFF'])
@@ -19,6 +20,9 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success) {
     throw createError({ statusCode: 400, message: validationMessage(parsed.error) })
   }
+
+  // Only a platform admin may change permissions (nobody can grant themselves more).
+  if (parsed.data.permissions !== undefined) requireAdmin(event)
 
   const target = await prisma.user.findUnique({ where: { id } })
   if (!target || target.accountType !== 'STAFF') {
