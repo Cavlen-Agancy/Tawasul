@@ -10,11 +10,7 @@ const schema = z.object({
 })
 
 export default defineEventHandler(async (event) => {
-  try {
-    await requirePermission(event, 'PATIENTS', 'UPDATE')
-  } catch {
-    await requirePermission(event, 'PATIENTS', 'READ')
-  }
+  await requirePermission(event, 'PATIENTS', 'UPDATE')
 
   const id = getRouterParam(event, 'id')
   if (!id) {
