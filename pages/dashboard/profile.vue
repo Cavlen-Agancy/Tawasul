@@ -14,6 +14,7 @@ import {
   Phone,
   RotateCcw,
   ShieldCheck,
+  Trash2,
   User,
 } from 'lucide-vue-next'
 import { usePatientCopy } from '~/lib/patient-copy'
@@ -42,6 +43,26 @@ const initialPhone = ref('')
 const isDirty = computed(() => {
   return name.value.trim() !== initialName.value.trim() || phone.value.trim() !== initialPhone.value.trim()
 })
+
+const confirmDeletion = ref(false)
+const requestingDeletion = ref(false)
+const deletionPending = computed(() => !!profile.value?.deletionRequestedAt)
+
+async function requestDeletion() {
+  requestingDeletion.value = true
+  try {
+    const res = await $fetch<{ requestedAt: string }>('/api/patient/profile/deletion-request', { method: 'POST' })
+    if (profile.value) {
+      profile.value.deletionRequestedAt = res.requestedAt
+    }
+    toast({ title: c.value.profile.deleteAccountDone, variant: 'success' })
+    confirmDeletion.value = false
+  } catch {
+    toast({ title: c.value.profile.deleteAccountFailed, variant: 'destructive' })
+  } finally {
+    requestingDeletion.value = false
+  }
+}
 
 function applyProfile() {
   const currentName = profile.value?.name ?? ''
@@ -535,6 +556,70 @@ async function save() {
               <Badge variant="success" class="self-start text-xs font-medium sm:self-auto">
                 {{ c.profile.protected }}
               </Badge>
+            </div>
+          </CardContent>
+        </Card>
+
+        <!-- Delete Account Card -->
+        <Card class="border-border/80 shadow-xs">
+          <CardHeader class="border-b border-border/60 pb-5">
+            <CardTitle class="text-lg font-semibold text-foreground">
+              {{ c.profile.deleteAccountTitle }}
+            </CardTitle>
+          </CardHeader>
+
+          <CardContent class="space-y-3.5 p-6">
+            <p class="text-xs leading-relaxed text-muted-foreground" data-testid="delete-account-copy">
+              {{ c.profile.deleteAccountBody }}
+            </p>
+
+            <div
+              v-if="deletionPending"
+              class="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs font-medium text-amber-800"
+              data-testid="delete-account-pending"
+            >
+              {{ c.profile.deleteAccountPending }}
+            </div>
+
+            <div v-else-if="!confirmDeletion">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                class="gap-2 text-xs font-semibold text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
+                data-testid="request-account-deletion"
+                @click="confirmDeletion = true"
+              >
+                <Trash2 class="size-3.5" />
+                {{ c.profile.deleteAccountButton }}
+              </Button>
+            </div>
+
+            <div v-else class="flex flex-wrap items-center gap-2.5">
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                class="gap-2 text-xs font-semibold"
+                data-testid="confirm-account-deletion"
+                :disabled="requestingDeletion"
+                @click="requestDeletion"
+              >
+                <Loader2 v-if="requestingDeletion" class="size-3.5 animate-spin" />
+                <Trash2 v-else class="size-3.5" />
+                {{ c.profile.deleteAccountConfirm }}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                class="text-xs text-muted-foreground"
+                :disabled="requestingDeletion"
+                data-testid="cancel-account-deletion"
+                @click="confirmDeletion = false"
+              >
+                {{ c.profile.deleteAccountKeep }}
+              </Button>
             </div>
           </CardContent>
         </Card>

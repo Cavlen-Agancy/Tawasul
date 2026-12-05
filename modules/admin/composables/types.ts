@@ -220,6 +220,8 @@ export interface AdminPatient {
   photo: string | null
   totalSessions: number
   lastSessionDate: string | null
+  deletionRequestedAt?: string | null
+  anonymizedAt?: string | null
   createdAt: string
 }
 
@@ -229,6 +231,8 @@ export interface AdminPatientDetail {  id: string
   phone: string | null
   photo: string | null
   isActive: boolean
+  deletionRequestedAt: string | null
+  anonymizedAt: string | null
   createdAt: string
   bookings: Array<{
     id: string

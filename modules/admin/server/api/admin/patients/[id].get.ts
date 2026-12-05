@@ -22,6 +22,8 @@ export default defineEventHandler(async (event) => {
       photo: true,
       accountType: true,
       isActive: true,
+      deletionRequestedAt: true,
+      anonymizedAt: true,
       createdAt: true,
         bookings: {
           include: {
@@ -68,6 +70,8 @@ export default defineEventHandler(async (event) => {
     phone: patient.phone,
     photo: patient.photo,
     isActive: patient.isActive,
+    deletionRequestedAt: patient.deletionRequestedAt,
+    anonymizedAt: patient.anonymizedAt,
     createdAt: patient.createdAt,
     bookings: patient.bookings.map((b) => ({
       id: b.id,

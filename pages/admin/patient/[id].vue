@@ -16,6 +16,7 @@ const { hasPermission } = useAuth()
 
 const canDeletePatient = computed(() => hasPermission('PATIENTS', 'DELETE'))
 const isDeleted = computed(() => currentPatient.value?.isActive === false)
+const deletionPending = computed(() => !!currentPatient.value?.deletionRequestedAt && !currentPatient.value?.anonymizedAt)
 const deleteOpen = ref(false)
 const deleting = ref(false)
 const deleteError = ref('')
@@ -24,9 +25,10 @@ async function confirmDelete() {
   deleting.value = true
   deleteError.value = ''
   try {
+    const wasRequested = deletionPending.value
     const ok = await deletePatient(patientId)
     if (ok) {
-      toast({ title: 'Patient account deleted', variant: 'success' })
+      toast({ title: wasRequested ? 'Personal data erased' : 'Patient account deactivated', variant: 'success' })
       deleteOpen.value = false
       await navigateTo('/admin/patients')
     } else {
@@ -62,10 +64,7 @@ function formatDate(value: string | Date): string {
 }
 
 onMounted(() => {
-  void fetchPatient(patientId).then(() => {
-    // TEMP-DIAG: remove after verifying Doctor Notes visibility
-    console.log('bookingsHavingNotes', JSON.parse(JSON.stringify(bookingsHavingNotes.value)))
-  })
+  void fetchPatient(patientId)
 })
 </script>
 
@@ -82,7 +81,14 @@ onMounted(() => {
           class="inline-flex items-center rounded-full bg-destructive/10 px-2.5 py-0.5 text-xs font-semibold text-destructive"
           data-testid="patient-deleted-badge"
         >
-          Deleted account
+          {{ currentPatient?.anonymizedAt ? 'Personal data erased' : 'Deleted account' }}
+        </span>
+        <span
+          v-if="deletionPending"
+          class="inline-flex items-center rounded-full bg-amber-500/10 px-2.5 py-0.5 text-xs font-semibold text-amber-700"
+          data-testid="patient-deletion-requested-badge"
+        >
+          Deletion requested {{ formatDate(currentPatient!.deletionRequestedAt!) }}
         </span>
       </div>
       <Button
@@ -94,7 +100,7 @@ onMounted(() => {
         @click="deleteOpen = true"
       >
         <Trash2 class="size-3.5" />
-        Delete Patient Account
+        {{ deletionPending ? 'Approve Deletion Request' : 'Delete Patient Account' }}
       </Button>
     </div>
     <p v-if="error" class="mt-4 text-sm text-destructive">{{ error }}</p>

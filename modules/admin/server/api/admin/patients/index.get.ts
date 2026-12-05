@@ -30,6 +30,9 @@ export default defineEventHandler(async (event) => {
       email: true,
       phone: true,
       photo: true,
+      isActive: true,
+      deletionRequestedAt: true,
+      anonymizedAt: true,
       createdAt: true,
     },
     orderBy: { createdAt: 'desc' },
@@ -62,6 +65,8 @@ export default defineEventHandler(async (event) => {
       photo: p.photo,
       totalSessions: countMap.get(p.id) ?? 0,
       lastSessionDate: lastMap.get(p.id) ? formatDateUTC(lastMap.get(p.id) as Date) : null,
+      deletionRequestedAt: p.deletionRequestedAt,
+      anonymizedAt: p.anonymizedAt,
       createdAt: p.createdAt,
     })),
   }

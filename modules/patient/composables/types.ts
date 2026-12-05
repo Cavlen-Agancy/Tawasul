@@ -8,6 +8,7 @@ export interface PatientProfile {
   email: string
   phone?: string
   photo?: string
+  deletionRequestedAt?: string | null
 }
 
 export interface Appointment {

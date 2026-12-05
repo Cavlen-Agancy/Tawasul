@@ -7,7 +7,7 @@ export default defineEventHandler(async (event) => {
 
   const user = await prisma.user.findUnique({
     where: { id: auth.userId },
-    select: { id: true, name: true, email: true, phone: true, photo: true },
+    select: { id: true, name: true, email: true, phone: true, photo: true, deletionRequestedAt: true },
   })
 
   if (!user) {

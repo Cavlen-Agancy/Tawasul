@@ -502,6 +502,13 @@ onBeforeUnmount(() => {
               <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold bg-[#DCFCE7] text-[#15803D] dark:bg-emerald-950/70 dark:text-emerald-300">
                 PATIENT
               </span>
+              <span
+                v-if="p.deletionRequestedAt && !p.anonymizedAt"
+                class="inline-flex items-center rounded-full bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700"
+                :data-testid="`deletion-requested-${p.id}`"
+              >
+                Deletion requested
+              </span>
             </div>
             <div class="flex items-center gap-1">
               <span class="text-right text-[11px] font-medium leading-tight text-muted-foreground">
@@ -656,7 +663,16 @@ onBeforeUnmount(() => {
                   </div>
                 </div>
               </TableCell>
-              <TableCell class="font-bold text-foreground">{{ p.name }}</TableCell>
+              <TableCell class="font-bold text-foreground">
+                {{ p.name }}
+                <span
+                  v-if="p.deletionRequestedAt && !p.anonymizedAt"
+                  class="ml-1.5 inline-flex items-center rounded-full bg-amber-500/10 px-2 py-0.5 align-middle text-[11px] font-semibold text-amber-700"
+                  :data-testid="`deletion-requested-row-${p.id}`"
+                >
+                  Deletion requested
+                </span>
+              </TableCell>
               <TableCell class="text-muted-foreground">{{ p.email }}</TableCell>
               <TableCell class="text-muted-foreground">{{ p.phone ?? '—' }}</TableCell>
               <TableCell class="font-medium text-foreground">{{ p.totalSessions }}</TableCell>
