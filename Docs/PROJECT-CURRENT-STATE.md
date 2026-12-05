@@ -288,7 +288,7 @@ Status legend used: `Working (code-path present)`, `Partial`, `Broken/Unreliable
 - **Container hardening:** Node user, healthcheck, resource limits. **CONFIRMED.**
 - **Upload persistence:** `uploads_data` volume andUPLOAD_PATH should point to `/app/uploads` in production. **CONFIRMED.**
 - **Reverse proxy/SSL:** external proxy network only; no Nginx/Certbot config in repo. **UNVERIFIED.**
-- **CI/CD:** GitHub Actions SSH deploy on main push; runs remote `deploy.sh`, including `git pull --ff-only origin main`, build, migration, recreate, health check. **CONFIRMED workflow.**
+- **CI/CD:** GitHub Actions builds the image and pushes it to GHCR (ghcr.io/cavlen-agancy/tawasul); the server only pulls it (deploy.sh: pull, DB backup, migrate, recreate, health check, rollback to tawasul-app:previous). Nothing is built on the server.
 - **Deploy risk:** deploy script assumes `/opt/apps/projects/tawasul`, key/config and Docker availability; secret-specific values not disclosed in report. **PARTIALLY VERIFIED.**
 - **LiveKit:** pinned v1.13.7; config file present; current env points to Cloudflare tunnel staging, not stable internal host. **PARTIALLY VERIFIED.**
 

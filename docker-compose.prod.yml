@@ -1,3 +1,5 @@
+# Production stack. The image is built by GitHub Actions and pushed to GHCR
+# (ghcr.io/cavlen-agancy/tawasul); the server only pulls it, nothing builds here.
 name: tawasul
 
 services:
@@ -23,7 +25,7 @@ services:
     cpus: 1.0
 
   migrate:
-    image: tawasul-app:latest
+    image: ${TAWASUL_IMAGE:?set by deploy script}
     pull_policy: never
     container_name: tawasul_migrate
     env_file:
@@ -37,10 +39,8 @@ services:
     restart: "no"
 
   app:
-    image: tawasul-app:latest
-    build:
-      context: .
-      dockerfile: Dockerfile.prod
+    image: ${TAWASUL_IMAGE:?set by deploy script}
+    pull_policy: never   # the deploy script pulls explicitly before this runs
     container_name: tawasul_app
     restart: unless-stopped
     env_file:
