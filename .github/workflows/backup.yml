@@ -1,11 +1,13 @@
 name: Backup
 
-# Daily backup of Postgres and the uploads volume, taken on the server and
-# kept there only (14-day retention, managed by scripts/backup.sh).
-# Nothing is copied off the server and nothing is uploaded to GitHub.
+# Weekly off-site backup of Postgres and the uploads volume.
+# The dump is taken on the server by scripts/backup.sh (14-day local retention),
+# copied to the runner, encrypted there with AES-256 (the passphrase is a repo
+# secret and never reaches the server), uploaded to Backblaze B2, and pruned so
+# the bucket keeps only the 2 newest pairs.
 on:
   schedule:
-    - cron: '0 1 * * *' # 03:00 Africa/Cairo
+    - cron: '0 0 * * 0' # Sundays 02:00 Africa/Cairo
   workflow_dispatch:
 
 permissions:
@@ -18,7 +20,7 @@ concurrency:
 jobs:
   backup:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Set up SSH
         env:
@@ -43,3 +45,74 @@ jobs:
           set -euo pipefail
           ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "$SSH_USER@$SSH_HOST" \
             'bash /opt/apps/projects/tawasul/scripts/backup.sh'
+
+      - name: Copy the newest backup pair to the runner
+        run: |
+          set -euo pipefail
+          SSH="ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes"
+          SCP="scp -i ~/.ssh/deploy_key -o IdentitiesOnly=yes"
+          DB_FILE=$($SSH "$SSH_USER@$SSH_HOST" 'ls -t /opt/apps/projects/tawasul/backups/db-*.sql.gz | head -1')
+          UP_FILE=$($SSH "$SSH_USER@$SSH_HOST" 'ls -t /opt/apps/projects/tawasul/backups/uploads-*.tar.gz | head -1')
+          $SCP "$SSH_USER@$SSH_HOST:$DB_FILE" ./db.sql.gz
+          $SCP "$SSH_USER@$SSH_HOST:$UP_FILE" ./uploads.tar.gz
+          STAMP=$(basename "$DB_FILE" | sed -E 's/^db-(.*)\.sql\.gz$/\1/')
+          echo "STAMP=$STAMP" >> "$GITHUB_ENV"
+          echo "Copied db and uploads backups stamped $STAMP"
+
+      - name: Encrypt before it leaves the runner
+        env:
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:PASSPHRASE \
+            -in db.sql.gz -out "db-$STAMP.sql.gz.enc"
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:PASSPHRASE \
+            -in uploads.tar.gz -out "uploads-$STAMP.tar.gz.enc"
+          rm -f db.sql.gz uploads.tar.gz
+          ls -l ./*.enc
+
+      - name: Upload to Backblaze B2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_APP_KEY }}
+          AWS_DEFAULT_REGION: ${{ secrets.B2_REGION }}
+          BUCKET: ${{ secrets.B2_BUCKET }}
+          ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+        run: |
+          set -euo pipefail
+          aws s3 cp "db-$STAMP.sql.gz.enc" "s3://$BUCKET/db-$STAMP.sql.gz.enc" \
+            --endpoint-url "$ENDPOINT" --only-show-errors
+          aws s3 cp "uploads-$STAMP.tar.gz.enc" "s3://$BUCKET/uploads-$STAMP.tar.gz.enc" \
+            --endpoint-url "$ENDPOINT" --only-show-errors
+          echo "Uploaded db-$STAMP and uploads-$STAMP"
+
+      - name: Keep only the 2 newest pairs in the bucket
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_APP_KEY }}
+          AWS_DEFAULT_REGION: ${{ secrets.B2_REGION }}
+          BUCKET: ${{ secrets.B2_BUCKET }}
+          ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+        run: |
+          set -euo pipefail
+          prune() {
+            prefix="$1"
+            keys=$(aws s3api list-objects-v2 --bucket "$BUCKET" --endpoint-url "$ENDPOINT" \
+              --prefix "$prefix" --query 'Contents[].Key' --output json)
+            if [ "$keys" = "null" ] || [ -z "$keys" ]; then
+              echo "no objects with prefix $prefix"
+              return 0
+            fi
+            echo "$keys" | jq -r '.[]' | sort -r | tail -n +3 | while read -r old; do
+              [ -z "$old" ] && continue
+              aws s3 rm "s3://$BUCKET/$old" --endpoint-url "$ENDPOINT" --only-show-errors
+              echo "pruned $old"
+            done
+            echo "$keys" | jq -r '.[]' | sort -r | head -2 | sed 's/^/kept: /'
+          }
+          prune db-
+          prune uploads-
+
+      - name: Remove plaintext from the runner
+        if: always()
+        run: rm -f db.sql.gz uploads.tar.gz
