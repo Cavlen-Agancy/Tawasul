@@ -2,9 +2,11 @@ name: Backup
 
 # Weekly off-site backup of Postgres and the uploads volume.
 # The dump is taken on the server by scripts/backup.sh (14-day local retention),
-# copied to the runner, encrypted there with AES-256 (the passphrase is a repo
-# secret and never reaches the server), uploaded to Backblaze B2, and pruned so
-# the bucket keeps only the 2 newest pairs.
+# the dump, the uploads volume and the server's .env are copied to the runner,
+# encrypted there with AES-256 (the passphrase is a repo secret and never
+# reaches the server), uploaded to Backblaze B2, and pruned so the bucket keeps
+# only the 2 newest pairs. Note: after rotating any key the off-site copy holds
+# the old values until the next weekly run.
 on:
   schedule:
     - cron: '0 0 * * 0' # Sundays 02:00 Africa/Cairo
@@ -55,6 +57,7 @@ jobs:
           UP_FILE=$($SSH "$SSH_USER@$SSH_HOST" 'ls -t /opt/apps/projects/tawasul/backups/uploads-*.tar.gz | head -1')
           $SCP "$SSH_USER@$SSH_HOST:$DB_FILE" ./db.sql.gz
           $SCP "$SSH_USER@$SSH_HOST:$UP_FILE" ./uploads.tar.gz
+          $SCP "$SSH_USER@$SSH_HOST:/opt/apps/projects/tawasul/.env" ./env.plain
           STAMP=$(basename "$DB_FILE" | sed -E 's/^db-(.*)\.sql\.gz$/\1/')
           echo "STAMP=$STAMP" >> "$GITHUB_ENV"
           echo "Copied db and uploads backups stamped $STAMP"
@@ -68,7 +71,9 @@ jobs:
             -in db.sql.gz -out "db-$STAMP.sql.gz.enc"
           openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:PASSPHRASE \
             -in uploads.tar.gz -out "uploads-$STAMP.tar.gz.enc"
-          rm -f db.sql.gz uploads.tar.gz
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:PASSPHRASE \
+            -in env.plain -out "env-$STAMP.env.enc"
+          rm -f db.sql.gz uploads.tar.gz env.plain
           ls -l ./*.enc
 
       - name: Upload to Backblaze B2
@@ -84,7 +89,9 @@ jobs:
             --endpoint-url "$ENDPOINT" --only-show-errors
           aws s3 cp "uploads-$STAMP.tar.gz.enc" "s3://$BUCKET/uploads-$STAMP.tar.gz.enc" \
             --endpoint-url "$ENDPOINT" --only-show-errors
-          echo "Uploaded db-$STAMP and uploads-$STAMP"
+          aws s3 cp "env-$STAMP.env.enc" "s3://$BUCKET/env-$STAMP.env.enc" \
+            --endpoint-url "$ENDPOINT" --only-show-errors
+          echo "Uploaded db-$STAMP, uploads-$STAMP and env-$STAMP"
 
       - name: Keep only the 2 newest pairs in the bucket
         env:
@@ -112,7 +119,8 @@ jobs:
           }
           prune db-
           prune uploads-
+          prune env-
 
       - name: Remove plaintext from the runner
         if: always()
-        run: rm -f db.sql.gz uploads.tar.gz
+        run: rm -f db.sql.gz uploads.tar.gz env.plain
