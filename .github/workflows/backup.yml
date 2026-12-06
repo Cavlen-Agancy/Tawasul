@@ -7,6 +7,13 @@ name: Backup
 # reaches the server), uploaded to Backblaze B2, and pruned so the bucket keeps
 # only the 2 newest pairs. Note: after rotating any key the off-site copy holds
 # the old values until the next weekly run.
+#
+# Restoring one file from the bucket:
+#   aws s3 cp s3://tawasul-backups/db-<stamp>.sql.gz.enc . --endpoint-url "$B2_ENDPOINT"
+#   openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:BACKUP_PASSPHRASE \
+#     -in db-<stamp>.sql.gz.enc -out db.sql.gz
+#   gzip -t db.sql.gz && gunzip -c db.sql.gz | psql "$DATABASE_URL"
+# The passphrase is the BACKUP_PASSPHRASE repo secret; it is not stored with the files.
 on:
   schedule:
     - cron: '0 0 * * 0' # Sundays 02:00 Africa/Cairo
